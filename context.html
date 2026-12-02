@@ -4,13 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Choose where you work · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=906551b404">
-<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+<link rel="stylesheet" href="assets/styles.css?v=ec83cecd17">
+<script src="assets/icons.js?v=ec83cecd17"></script><script src="assets/data.js?v=ec83cecd17"></script><script src="assets/data-core.js?v=ec83cecd17"></script><script src="assets/data-settings.js?v=ec83cecd17"></script><script src="assets/i18n-ar.js?v=ec83cecd17"></script><script src="assets/i18n.js?v=ec83cecd17"></script><script src="assets/ui.js?v=ec83cecd17"></script>
+<style>
+/* Layout glue for the context picker. */
+.auth { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+.auth-art { padding: 40px 56px; overflow: clip; }
+.auth-art .pitch { margin-block: auto; }
+.auth-art h1 { letter-spacing: -.02em; }
+.auth-form { background: var(--canvas-top); }
+.auth-card { width: min(560px, 100%); }
+.cx-panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-md); padding: 28px; }
+.auth-card h2 { font-size: 22px; letter-spacing: -.02em; }
+.auth-card .sub { margin: 6px 0 18px; }
+.auth-card .steps { margin-bottom: 18px; }
+.auth-card .steps .st .ico { width: 14px; height: 14px; }
+.cx-panel .callout { margin-bottom: 14px; }
+.cx-panel .callout .ico { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.cx-search { margin-bottom: 12px; }
+.cx-list { display: flex; flex-direction: column; gap: 8px; max-height: min(56vh, 520px); overflow-y: auto; padding: 3px; margin: -3px; }
+.cx-group { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin: 10px 2px 2px; display: flex; align-items: center; gap: 6px; }
+.cx-group:first-child { margin-top: 0; }
+.cx-group .ico { width: 13px; height: 13px; }
+.cx-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; color: var(--ink); text-align: start; cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; }
+.cx-card:hover { border-color: var(--line-strong); background: var(--hover); }
+.cx-card:focus-visible { outline: none; box-shadow: var(--ring); }
+.cx-card.on { border-color: var(--primary-light); background: var(--sel); box-shadow: 0 0 0 1px var(--primary-light); }
+.cx-card .tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--primary); }
+[data-theme="dark"] .cx-card .tile { color: #fff; }
+.cx-card .tile .ico { width: 18px; height: 18px; }
+.cx-t { flex: 1; min-width: 0; display: block; }
+.cx-t > b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.cx-path { display: block; font-size: 12.5px; color: var(--sub); margin-top: 2px; }
+.cx-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 12px; color: var(--sub); }
+.cx-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.cx-meta .ico { width: 13px; height: 13px; color: var(--mute); }
+.cx-radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); flex: none; margin-top: 9px; display: grid; place-items: center; }
+.cx-card.on .cx-radio { border-color: var(--primary-light); }
+.cx-card.on .cx-radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary-light); }
+.cx-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.cx-acts .btn.primary { width: 100%; height: 44px; }
+</style>
 </head>
 <body>
 <div class="auth">
   <section class="auth-art">
-    <span class="ring" style="width:520px;height:520px;right:-160px;top:-160px"></span>
+    <span class="ring" style="width:520px;height:520px;inset-inline-end:-160px;top:-160px"></span>
     <div class="brand"><img src="assets/brand/app_icon.png" alt=""><div><b>Tibbi Orbit</b><span>Hospital Information System</span></div></div>
     <div class="pitch"><h1>Choose where you work today.</h1><p>Your modules and permissions depend on the company, branch and department you select. You can switch later from the top bar.</p></div>
   </section>
@@ -19,7 +58,7 @@
 </div>
 <script>
 document.getElementById('authLang').innerHTML = window.I18N ? I18N.switchHtml() : '';
-const { $, icon, esc, session, setSession, me, contextPicker, contextsFor, ctxKey, tupleText, audit, L } = UI;
+const { $, $$, icon, esc, session, setSession, me, contextsFor, ctxKey, tupleText, audit, L } = UI;
 /* Brand logo and name from Administration > App Settings. */
 document.querySelectorAll('.auth-art .brand img').forEach(i => { i.src = UI.brandLogo(); });
 document.querySelectorAll('.auth-art .brand b').forEach(b => { b.textContent = UI.brandName(); });
@@ -39,15 +78,61 @@ document.querySelectorAll('.auth-art .brand b').forEach(b => { b.textContent = U
   // MAP-12: preselect the valid default; if it is not valid any more, prompt and flag it.
   const def = s.defaultCtx && ctxs.some(c => ctxKey(c) === ctxKey(s.defaultCtx)) ? s.defaultCtx : null;
   const defBroken = s.defaultCtx && !def;
-  let picked = null;
-  $('#card').innerHTML = `<div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+  const strip = c => ({ companyId: c.companyId, branchId: c.branchId, deptId: c.deptId, clinicId: c.clinicId || null, warehouseId: c.warehouseId || null });
+  const defKey = def ? ctxKey(def) : null;
+  // LOG-03: company › branch › department (clinic, warehouse). Default first, then by name.
+  const label = c => [L.cName(c.companyId), L.bName(c.branchId), L.dName(c.deptId)].join(' ');
+  const list = ctxs.slice().sort((a, b) => (ctxKey(b) === defKey) - (ctxKey(a) === defKey) || label(a).localeCompare(label(b)));
+  let picked = def ? strip(list.find(c => ctxKey(c) === defKey)) : (list.length === 1 ? strip(list[0]) : null);
+  const many = list.length > 6;
+
+  $('#card').innerHTML = `<div class="cx-panel">
+    <div class="steps" aria-label="Sign-in steps"><span class="st done">${icon('circle-check')}Sign in</span><span class="st now">${icon('circle')}Workspace</span></div>
     <h2>Hello, ${esc(u.displayName.split(' ').slice(0, 2).join(' '))}</h2>
-    <p class="sub">${ctxs.length === 1 ? 'You can work in one context. Check it and continue.' : `You can work in ${ctxs.length} contexts. Choose one to continue.`}</p>
-    ${q.get('invalid') ? `<div class="banner warn" style="margin-bottom:14px" role="alert">${icon('triangle-alert')}<span>Your previous context is no longer valid (access changed or a record was deactivated). Choose another one.</span></div>` : ''}
-    ${defBroken ? `<div class="banner warn" style="margin-bottom:14px">${icon('triangle-alert')}<span>Your default context is inactive, expired or revoked. It has been flagged for your administrator.</span></div>` : ''}
-    <div id="host"></div>
-    <div class="stack" style="margin-top:18px"><button class="btn primary" id="go" disabled>Continue</button><button class="btn ghost" id="out">${icon('log-out')} Sign out</button></div>`;
-  $('#host').appendChild(contextPicker(u.id, def || {}, c => { picked = c; $('#go').disabled = !c; }));
+    <p class="sub">${list.length === 1 ? 'You can work in one context. Check it and continue.' : `You can work in ${list.length} contexts. Choose one to continue.`}</p>
+    ${q.get('invalid') ? `<div class="callout warn" role="alert">${icon('triangle-alert')}<span>Your previous context is no longer valid (access changed or a record was deactivated). Choose another one.</span></div>` : ''}
+    ${defBroken ? `<div class="callout warn">${icon('triangle-alert')}<span>Your default context is inactive, expired or revoked. It has been flagged for your administrator.</span></div>` : ''}
+    ${many ? `<div class="search cx-search">${icon('search')}<input class="input" id="cxq" placeholder="Search company, branch or department" aria-label="Search company, branch or department"></div>` : ''}
+    <div class="cx-list" id="host" role="radiogroup" aria-label="Contexts"></div>
+    <div class="cx-acts"><button class="btn primary" id="go" disabled>Continue</button><button class="btn ghost" id="out">${icon('log-out')} Sign out</button></div></div>`;
+
+  function card(c) {
+    const k = ctxKey(c), on = !!picked && ctxKey(picked) === k;
+    return `<button type="button" class="cx-card ${on ? 'on' : ''}" role="radio" aria-checked="${on}" tabindex="${on || (!picked && c === list[0]) ? 0 : -1}" data-k="${esc(k)}">
+      <span class="cx-radio" aria-hidden="true"></span>
+      <span class="tile t-sky">${icon('layers')}</span>
+      <span class="cx-t"><b>${esc(L.dName(c.deptId))}${k === defKey ? ' <span class="badge b-info">Default</span>' : ''}</b>
+        <span class="cx-path">${esc(L.cName(c.companyId))} › ${esc(L.bName(c.branchId))}</span>
+        <span class="cx-meta">${c.clinicId ? `<span>${icon('stethoscope')}${esc(L.clName(c.clinicId))}</span>` : ''}<span>${icon('warehouse')}${c.warehouseId ? esc(L.wName(c.warehouseId)) : 'No warehouse'}</span><span>${icon('shield-check')}${esc(c.roles.map(L.rName).join(', '))}</span></span></span>
+    </button>`;
+  }
+  function draw() {
+    const term = ($('#cxq') ? $('#cxq').value : '').trim().toLowerCase();
+    const shown = list.filter(c => !term || [label(c), c.clinicId ? L.clName(c.clinicId) : '', c.warehouseId ? L.wName(c.warehouseId) : '', c.roles.map(L.rName).join(' ')].join(' ').toLowerCase().includes(term));
+    const groups = new Set(list.map(c => c.companyId + '|' + c.branchId));
+    let html = '', grp = null;
+    shown.forEach(c => {
+      const g = c.companyId + '|' + c.branchId;
+      if (groups.size > 1 && g !== grp) { grp = g; html += `<div class="cx-group">${icon('hospital')}${esc(L.cName(c.companyId))} › ${esc(L.bName(c.branchId))}</div>`; }
+      html += card(c);
+    });
+    $('#host').innerHTML = html || `<div class="empty" style="padding:22px 0;border:0">${icon('search')}<b>No context matches "${esc(term)}"</b></div>`;
+    $$('.cx-card').forEach(b => {
+      b.addEventListener('click', () => { picked = strip(list.find(c => ctxKey(c) === b.dataset.k)); draw(); const n = $(`.cx-card[data-k="${CSS.escape(b.dataset.k)}"]`); n && n.focus(); });
+      b.addEventListener('dblclick', () => $('#go').click());
+    });
+    $('#go').disabled = !picked;
+  }
+  // Arrow keys move between cards (radio group behaviour).
+  $('#host').addEventListener('keydown', (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const cards = $$('.cx-card'); const i = cards.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); cards[(i + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : cards.length - 1)) % cards.length].click();
+  });
+  if ($('#cxq')) $('#cxq').addEventListener('input', draw);
+  draw();
+  const first = $('.cx-card.on') || $('.cx-card'); if (first) first.focus();
+
   $('#go').addEventListener('click', () => {
     // Re-check at the moment of choosing: access may have changed while the page was open.
     if (!picked || !contextsFor(u.id).some(c => ctxKey(c) === ctxKey(picked))) { location.replace('context.html?invalid=1'); return; }

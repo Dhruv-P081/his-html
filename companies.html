@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Company and Branch · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=906551b404">
-<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+<link rel="stylesheet" href="assets/styles.css?v=ec83cecd17">
+<script src="assets/icons.js?v=ec83cecd17"></script><script src="assets/data.js?v=ec83cecd17"></script><script src="assets/data-core.js?v=ec83cecd17"></script><script src="assets/data-settings.js?v=ec83cecd17"></script><script src="assets/i18n-ar.js?v=ec83cecd17"></script><script src="assets/i18n.js?v=ec83cecd17"></script><script src="assets/ui.js?v=ec83cecd17"></script>
 </head>
 <body>
 <script>
-const { db, save, $, $$, icon, esc, page, can, table, drawer, field, showErrors, badge, L, toast, audit, me, nowStamp, uid, CODE_RE, normCode, validUrl, EMAIL_RE, PHONE_RE, historyDrawer, codeName, fmtWhen } = UI;
+/* Company and Branch Master (FRD v1.3: ORG-01 to ORG-10, ADM-02 to ADM-11, OPS-01). */
+const { db, save, $, $$, icon, esc, page, can, table, drawer, field, showErrors, badge, L, toast, audit, me, nowStamp, uid, CODE_RE, normCode, validUrl, EMAIL_RE, PHONE_RE, historyDrawer, fmtWhen } = UI;
 const OPT = 'admin.org.company';
 const SC = { view: UI.scopeFor(OPT, 'view'), add: UI.scopeFor(OPT, 'add'), edit: UI.scopeFor(OPT, 'edit'), admin: UI.scopeFor(OPT, 'admin') };
 const canNewCo = can(OPT, 'add') && can(OPT, 'admin') && SC.admin.all;
@@ -17,18 +18,35 @@ const canNewBr = can(OPT, 'add') && db.companies.some(c => c.status === 'Active'
 const canEditCo = c => can(OPT, 'edit') && SC.edit.wholeCompany(c.id);
 const canTogCo = c => can(OPT, 'admin') && SC.admin.wholeCompany(c.id);
 const canEditBr = b => can(OPT, 'edit') && SC.edit.branch(b.id);
-let tab = new URLSearchParams(location.search).get('tab') || 'companies';
-if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master', subtitle: 'Legal entities and hospital sites, with their contact details and default settings.', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Company and Branch']],
+let tab = new URLSearchParams(location.search).get('tab') === 'branches' ? 'branches' : 'companies';
+if (page({ active: 'companies.html', opt: OPT, title: 'Company and branch', subtitle: 'Legal entities, their hospital sites and the defaults each site inherits.', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Company and branch']],
   actions: `${canNewCo ? `<button class="btn" id="newCo">${icon('plus')} New company</button>` : ''}${canNewBr ? `<button class="btn primary" id="newBr">${icon('plus')} New branch</button>` : ''}`,
   body: `<style>
-    .logo-thumb { width: 64px; height: 64px; border-radius: 12px; border: 1px solid var(--line); background: var(--soft); display: grid; place-items: center; overflow: hidden; flex: none; }
+    .logo-thumb { width: 64px; height: 64px; border-radius: 14px; border: 1px solid var(--line); background: var(--soft); display: grid; place-items: center; overflow: hidden; flex: none; color: var(--mute); }
     .logo-thumb img { width: 100%; height: 100%; object-fit: contain; }
-    .scope-tag { display: inline-flex; gap: 6px; align-items: center; }
-    .preview-tbl td, .preview-tbl th { font-size: 12.5px; }
+    .logo-sm { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; overflow: hidden; flex: none; }
+    .logo-sm img { width: 100%; height: 100%; object-fit: contain; }
+    .cell-user .avatar.tl { color: var(--primary); border-radius: 10px; width: 34px; height: 34px; }
+    [data-theme="dark"] .cell-user .avatar.tl, [data-theme="dark"] .dhead .avatar.tl { color: var(--ink); }
+    .dhead { display: flex; gap: 14px; align-items: center; padding-bottom: 18px; flex-wrap: wrap; }
+    .dhead .avatar.tl { width: 64px; height: 64px; border-radius: 14px; color: var(--primary); }
+    .dhead .avatar.tl .ico { width: 28px; height: 28px; }
+    .dhead .dh-t { flex: 1; min-width: 220px; }
+    .dhead .dh-t b { font-size: 18px; font-weight: 800; letter-spacing: -.01em; display: block; }
+    .dhead .dh-t .row { margin-top: 6px; flex-wrap: wrap; gap: 6px; }
+    .dhead .dh-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .scope-line { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--sub); font-size: 12.5px; }
+    .miss { display: inline-flex; align-items: center; gap: 5px; color: var(--warning); font-size: 12px; font-weight: 700; }
+    .miss .ico { width: 14px; height: 14px; }
+    .mini-list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    .mini-list .tbl td { padding: 10px 12px; }
     .rq-grid { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-    .stamp-line { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
+    .preview-tbl td, .preview-tbl th { font-size: 12.5px; }
+    .act-list .tl-item { padding-bottom: 12px; }
   </style>
-  <div class="row" style="margin-bottom:14px"><div class="tabs"><button data-t="companies">${icon('building-2')} Companies <span class="count" id="cntCo"></span></button><button data-t="branches">${icon('hospital')} Branches <span class="count" id="cntBr"></span></button></div><div class="grow"></div><span class="tag scope-tag" title="Organizational scope of your permissions (ADM-07, ADM-08)">${icon('shield-check')} ${esc(SC.view.label)}</span><span class="req-ref">ORG-01 to ORG-10</span></div><div id="list"></div>` })) {
+  <div class="stats" id="stats"></div>
+  <div class="scope-line">${icon('shield-check')}<span>Your scope: <b>${esc(SC.view.label)}</b></span></div>
+  <div id="list"></div>` })) {
 
   const TZ = ['Asia/Kuwait', 'Asia/Riyadh', 'Asia/Dubai', 'Asia/Qatar', 'Asia/Bahrain', 'Asia/Muscat'];
   const LANG = ['English', 'Arabic'];
@@ -55,7 +73,6 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
     return ch;
   }
   const logoSrc = c => (c && typeof c.logo === 'string' && c.logo.startsWith('data:image/')) ? c.logo : (c && c.logo === true ? 'assets/brand/logo.png' : null);
-  const upd = r => `<span class="small muted">${esc(r.updatedBy || '')}<br>${esc(fmtWhen(r.updatedAt))}</span>`;
   const outOfScope = () => toast('This record is outside your organizational scope. Nothing was changed.', 'err');
   function staleBlock(list, id, v0) {
     const m = UI.staleCheck(list, id, v0);
@@ -71,7 +88,7 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
   /* Buttons stay disabled until the required fields have values. */
   function gate(el, btn, test) { const run = () => { if (!btn.dataset.busy) btn.disabled = !test(); }; el.addEventListener('input', run); el.addEventListener('change', run); el.addEventListener('regate', run); run(); return run; }
 
-  /* Activate or deactivate with guard, scope, concurrency, last-admin and failure handling (ADM-05, ADM-11, OPS-01). */
+  /* Activate or deactivate with guard, scope, concurrency, last-admin and failure handling (ADM-05, ADM-06, ADM-11, OPS-01). */
   function setStatus(o) {
     const r0 = db[o.list].find(x => x.id === o.id); if (!r0) return;
     if (!UI.guard(OPT, o.action, o.label)) return;
@@ -81,7 +98,7 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
     const blocked = () => { UI.confirm({ title: 'Deactivation blocked', body: esc(UI.LAST_ADMIN_MSG), tone: 'warn', icon: 'shield-alert', confirm: 'OK' }); audit('Deactivation blocked', o.entity, { id: o.id, label: o.label }, [], { outcome: 'Denied', reason: UI.LAST_ADMIN_MSG }); };
     if (!keeps()) { blocked(); return; }
     UI.confirm({ title: (deact ? 'Deactivate ' : 'Activate ') + o.label + '?',
-      body: deact ? 'The record stays in history but cannot be used for new assignments. Existing contexts that depend on it stop authorizing on the next request.' : 'The record becomes available for new selections. Children that were disabled on their own stay disabled (ADM-06).',
+      body: deact ? 'The record stays in history but cannot be used for new assignments. Access that depends on it stops on the next request.' : 'The record becomes available for new selections. Records below it that were deactivated on their own stay inactive.',
       impact: deact ? o.impact : null, reason: true, tone: deact ? 'danger' : 'primary', confirm: deact ? 'Deactivate' : 'Activate',
       onConfirm: reason => apply(reason) });
     function apply(reason) {
@@ -96,7 +113,7 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
       UI.stampEdit(rec); save();
       audit((deact ? 'Deactivated ' : 'Reactivated ') + o.entity.toLowerCase(), o.entity, { id: rec.id, label: o.label }, [['Status', before, rec.status]], { reason });
       toast(`${o.label} ${deact ? 'deactivated' : 'activated'} (version ${rec.version})`);
-      drawList();
+      refresh();
     }
   }
 
@@ -107,76 +124,151 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
     const whs = db.warehouses.filter(w => bIds.includes(w.branchId));
     const asg = db.assignments.filter(a => bIds.includes(a.branchId) && a.status === 'Active');
     const users = new Set(asg.map(a => a.userId));
-    return [kind === 'company' ? `${brs.length} branches` : null, `${deps.length} departments`, `${whs.length} warehouses`, `${asg.length} active assignments for ${users.size} users stop authorizing`, 'History, mappings and audit events are kept'].filter(Boolean);
+    return [kind === 'company' ? `${brs.length} branches` : null, `${deps.length} departments`, `${whs.length} warehouses`, `${asg.length} active assignments for ${users.size} users stop working`, 'History, mappings and audit events are kept'].filter(Boolean);
   };
   const coRows = () => db.companies.filter(c => SC.view.company(c.id));
   const brRows = () => db.branches.filter(b => SC.view.branch(b.id));
 
+  /* ---- Small view helpers ---- */
+  const missingOf = r => { const a = r.address || {}; const m = []; if (!r.phone) m.push('phone'); if (!r.email) m.push('email'); if (!(a.line1 && a.city && a.country)) m.push('address'); return m; };
+  const statusPill = st => badge(st);
+  /* ORG-06: an inherited setting shows the company value; an own value shows the branch value. */
+  const effSet = (b, k) => (b.overrides || []).includes(k) ? b[k] : ((L.company(b.companyId) || {})[k] || b[k]);
+  const coMark = (c, cls) => { const lg = logoSrc(c); return lg ? `<span class="${cls === 'lg' ? 'logo-thumb' : 'logo-sm'}"><img src="${esc(lg)}" alt="${esc(c.name)} logo"></span>` : `<span class="avatar sq tl t-sky">${icon('building-2')}</span>`; };
+  const brMark = () => `<span class="avatar sq tl t-mint">${icon('hospital')}</span>`;
+  const inhPill = own => `<span class="inherit ${own ? 'inh-br' : 'inh-co'}">${own ? 'Own value' : 'Inherited'}</span>`;
+  const updCell = r => `<div class="small"><div>${esc(fmtWhen(r.updatedAt))}</div><span class="muted">${esc(r.updatedBy || '')}</span></div>`;
+  const contactCell = r => { const m = missingOf(r); return `<div class="small"><div>${esc(r.phone || '—')}</div><span class="muted">${esc(r.email || '')}</span>${m.length ? `<div class="miss">${icon('triangle-alert')} Missing ${esc(m.join(', '))}</div>` : ''}</div>`; };
+  const rowActs = (id, editable) => `<div class="row-acts"><button class="icon-btn" data-h="${id}" aria-label="History" title="History">${icon('history')}</button>${editable ? `<button class="icon-btn" data-e="${id}" aria-label="Edit" title="Edit">${icon('pencil')}</button>` : ''}</div>`;
+
+  /* ---- List: stats, segmented switch, chips and table ---- */
+  const F = { status: '', company: '', missing: false };
+  const base = () => tab === 'companies' ? coRows() : brRows();
+  const passes = (r, skip) => (skip === 'status' || !F.status || r.status === F.status) && (skip === 'company' || tab !== 'branches' || !F.company || r.companyId === F.company) && (skip === 'missing' || !F.missing || missingOf(r).length > 0);
+  function drawStats() {
+    const all = base(); const inact = all.filter(r => r.status !== 'Active').length, miss = all.filter(r => missingOf(r).length).length;
+    const noF = !F.status && !F.missing && !F.company;
+    const st = (q, ico, tone, v, l, on) => `<button class="stat ${on ? 'on' : ''}" data-q="${q}" aria-pressed="${on}"><span class="st-ico ${tone}">${icon(ico)}</span><div><div class="st-v">${v}</div><div class="st-l">${l}</div></div></button>`;
+    $('#stats').innerHTML = st('companies', 'building-2', 'info', coRows().length, 'Companies', tab === 'companies' && noF)
+      + st('branches', 'hospital', 'violet', brRows().length, 'Branches', tab === 'branches' && noF)
+      + st('inactive', 'ban', '', inact, tab === 'companies' ? 'Inactive companies' : 'Inactive branches', F.status === 'Inactive' && !F.missing)
+      + st('missing', 'triangle-alert', 'warn', miss, 'Missing contact details', F.missing);
+    $$('#stats [data-q]').forEach(b => b.addEventListener('click', () => {
+      const q = b.dataset.q;
+      if (q === 'companies' || q === 'branches') { F.status = ''; F.company = ''; F.missing = false; if (tab !== q) setTab(q); }
+      else if (q === 'inactive') { const on = F.status === 'Inactive' && !F.missing; F.status = on ? '' : 'Inactive'; F.missing = false; }
+      else if (q === 'missing') { F.missing = !F.missing; F.status = ''; }
+      refresh();
+    }));
+  }
+  function drawChips() {
+    const host = $('#chips'); if (!host) return;
+    const rows = base();
+    const chip = (grp, v, label, n) => `<button class="fchip ${(F[grp] || '') === v ? 'on' : ''}" data-g="${grp}" data-v="${esc(v)}" aria-pressed="${(F[grp] || '') === v}">${esc(label)} <span class="n">${n}</span></button>`;
+    const sRows = rows.filter(r => passes(r, 'status'));
+    let html = chip('status', '', 'All', sRows.length) + chip('status', 'Active', 'Active', sRows.filter(r => r.status === 'Active').length) + chip('status', 'Inactive', 'Inactive', sRows.filter(r => r.status !== 'Active').length);
+    if (tab === 'branches' && coRows().length > 1) {
+      const cRows = rows.filter(r => passes(r, 'company'));
+      html += coRows().map(c => chip('company', c.id, c.code, cRows.filter(b => b.companyId === c.id).length)).join('');
+    }
+    host.innerHTML = html;
+    $$('[data-g]', host).forEach(b => b.addEventListener('click', () => { const g = b.dataset.g, v = b.dataset.v; F[g] = (F[g] || '') === v ? '' : v; refresh(); }));
+  }
+  let tbl = null;
+  function refresh() { drawStats(); drawChips(); tbl && tbl.redraw(); }
+  function setTab(t) { tab = t; history.replaceState(null, '', '?tab=' + tab); F.company = ''; drawList(); }
+  function decorate() {
+    const f = $('#list .filters'); f.classList.add('toolbar');
+    f.insertAdjacentHTML('afterbegin', `<div class="seg" role="tablist" aria-label="Show"><button role="tab" data-t="companies" class="${tab === 'companies' ? 'on' : ''}" aria-selected="${tab === 'companies'}">${icon('building-2')} Companies</button><button role="tab" data-t="branches" class="${tab === 'branches' ? 'on' : ''}" aria-selected="${tab === 'branches'}">${icon('hospital')} Branches</button></div>`);
+    $('.search', f).insertAdjacentHTML('afterend', '<div class="fchips" id="chips"></div>');
+    $$('[data-t]', f).forEach(b => b.addEventListener('click', () => { if (tab !== b.dataset.t) { setTab(b.dataset.t); } }));
+  }
+  function bindActs(tb) {
+    $$('[data-h]', tb).forEach(b => b.addEventListener('click', () => { const r = L.company(b.dataset.h) || L.branch(b.dataset.h); historyDrawer(r.id, r.code + ' ' + r.name); }));
+    $$('[data-e]', tb).forEach(b => b.addEventListener('click', () => { const c = L.company(b.dataset.e); if (c) editCompany(c); else editBranch(L.branch(b.dataset.e)); }));
+  }
   function drawList() {
-    $$('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
-    $('#cntCo').textContent = coRows().length; $('#cntBr').textContent = brRows().length;
     if (tab === 'companies') {
-      table($('#list'), {
-        searchPlaceholder: 'Search code or name', search: c => c.code + ' ' + c.name + ' ' + (c.nameAr || ''),
-        filters: [{ label: 'Status', options: [['Active', 'Active'], ['Inactive', 'Inactive']], test: (c, v) => c.status === v }],
-        rows: coRows,
+      tbl = table($('#list'), {
+        searchPlaceholder: 'Search companies', search: c => c.code + ' ' + c.name + ' ' + (c.nameAr || '') + ' ' + (c.legalName || ''),
+        rows: () => coRows().filter(r => passes(r)), emptyIcon: 'building-2', empty: 'No companies match',
         columns: [
-          { label: 'Company', render: c => codeName(c.code, c.name, `<span dir="rtl">${esc(c.nameAr)}</span>`), sort: c => c.code },
-          { label: 'Branches', render: c => { const n = db.branches.filter(b => b.companyId === c.id && SC.view.branch(b.id)); return `<b>${n.length}</b> <span class="small muted">(${n.filter(b => b.status === 'Active').length} active)</span>`; } },
-          { label: 'Timezone · language', render: c => `${esc(c.timezone)}<br><span class="small muted">${esc(c.language)}</span>` },
-          { label: 'Status', render: c => badge(c.status), sort: c => c.status },
-          { label: 'Last updated', render: upd, sort: c => c.updatedAt },
-          { label: '', cls: 'actions', render: c => `<button class="btn sm ghost" data-h="${c.id}" title="History">${icon('history')}</button>` },
+          { label: 'Company', render: c => `<div class="cell-user">${coMark(c)}<div style="min-width:0"><b>${esc(c.name)}</b><span><span class="mono">${esc(c.code)}</span>${c.legalName ? ' · ' + esc(c.legalName) : ''}</span></div></div>`, sort: c => c.name },
+          { label: 'Defaults', render: c => `<div class="small"><div>${esc(c.timezone)}</div><span class="muted">${esc(c.language)}</span></div>` },
+          { label: 'Branches', render: c => { const n = db.branches.filter(b => b.companyId === c.id && SC.view.branch(b.id)); return `<b>${n.length}</b> <span class="small muted">${n.filter(b => b.status === 'Active').length} active</span>`; }, sort: c => db.branches.filter(b => b.companyId === c.id).length },
+          { label: 'Contact', render: contactCell },
+          { label: 'Status', render: c => statusPill(c.status), sort: c => c.status },
+          { label: 'Updated', render: updCell, sort: c => c.updatedAt },
+          { label: '', cls: 'actions', render: c => rowActs(c.id, canEditCo(c)) },
         ],
-        onRow: c => openCompany(c),
-        afterDraw: tb => $$('[data-h]', tb).forEach(b => b.addEventListener('click', () => { const c = L.company(b.dataset.h); historyDrawer(c.id, c.code + ' ' + c.name); })),
+        onRow: c => openCompany(c), afterDraw: bindActs,
       });
     } else {
-      table($('#list'), {
-        searchPlaceholder: 'Search code or name', search: b => b.code + ' ' + b.name + ' ' + L.cName(b.companyId),
-        filters: [
-          { label: 'Company', options: coRows().map(c => [c.id, c.name]), test: (b, v) => b.companyId === v },
-          { label: 'Status', options: [['Active', 'Active'], ['Inactive', 'Inactive']], test: (b, v) => b.status === v }],
-        rows: brRows,
+      tbl = table($('#list'), {
+        searchPlaceholder: 'Search branches', search: b => b.code + ' ' + b.name + ' ' + (b.nameAr || '') + ' ' + L.cName(b.companyId),
+        rows: () => brRows().filter(r => passes(r)), emptyIcon: 'hospital', empty: 'No branches match',
         columns: [
-          { label: 'Branch', render: b => codeName(b.code, b.name, esc(b.siteType)), sort: b => b.code },
-          { label: 'Parent company', render: b => `<span class="tag">${esc(L.company(b.companyId).code)}</span> ${esc(L.cName(b.companyId))}`, sort: b => L.cName(b.companyId) },
-          { label: 'Contact', render: b => `${esc(b.phone || '—')}<br><span class="small muted">${esc(b.email || '')}</span>` },
-          { label: 'Settings', render: b => { const n = ['timezone', 'language'].filter(k => (b.overrides || []).includes(k)).length; return n ? `<span class="inherit inh-br">${n} explicit</span>` : '<span class="inherit inh-co">Inherits company</span>'; } },
-          { label: 'Status', render: b => badge(b.status), sort: b => b.status },
-          { label: 'Last updated', render: upd, sort: b => b.updatedAt },
-          { label: '', cls: 'actions', render: b => `<button class="btn sm ghost" data-h="${b.id}" title="History">${icon('history')}</button>` },
+          { label: 'Branch', render: b => `<div class="cell-user">${brMark()}<div style="min-width:0"><b>${esc(b.name)}</b><span><span class="mono">${esc(b.code)}</span> · ${esc(b.siteType || 'Site')}</span></div></div>`, sort: b => b.name },
+          { label: 'Company', render: b => `<div class="small"><div>${esc(L.cName(b.companyId))}</div><span class="mono muted">${esc((L.company(b.companyId) || {}).code)}</span></div>`, sort: b => L.cName(b.companyId) },
+          { label: 'Settings', render: b => { const ov = b.overrides || []; const own = ov.includes('timezone') || ov.includes('language'); return `<div class="small"><div>${esc(effSet(b, 'timezone'))} · ${esc(effSet(b, 'language'))}</div>${inhPill(own)}</div>`; } },
+          { label: 'Contact', render: contactCell },
+          { label: 'Status', render: b => statusPill(b.status), sort: b => b.status },
+          { label: 'Updated', render: updCell, sort: b => b.updatedAt },
+          { label: '', cls: 'actions', render: b => rowActs(b.id, canEditBr(b)) },
         ],
-        onRow: b => openBranch(b),
-        afterDraw: tb => $$('[data-h]', tb).forEach(x => x.addEventListener('click', () => { const b = L.branch(x.dataset.h); historyDrawer(b.id, b.code + ' ' + b.name); })),
+        onRow: b => openBranch(b), afterDraw: bindActs,
       });
     }
+    decorate(); drawStats(); drawChips();
   }
-  $$('[data-t]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; history.replaceState(null, '', '?tab=' + tab); drawList(); }));
   drawList();
 
-  /* ---- Detail views ---- */
-  function addrText(a) { a = a || {}; return [a.line1, a.line2, a.city, a.region, a.postal, a.country].filter(Boolean).map(esc).join(', ') || '—'; }
-  function socialHtml(list) { return (list || []).length ? list.map(x => `<a class="chip" href="${esc(x.url)}" target="_blank" rel="noopener">${icon('link')} ${esc(x.platform)}</a>`).join(' ') : '<span class="muted">None</span>'; }
-  const deactLine = r => r.deactivationReason ? `<span class="small muted">Deactivated ${esc(fmtWhen(r.deactivatedAt))}: ${esc(r.deactivationReason)}</span>` : '';
+  /* ---- Detail panels ---- */
+  function addrText(a) { a = a || {}; return [a.line1, a.line2, a.city, a.region, a.postal, a.country].filter(Boolean).map(esc).join(', ') || '<span class="muted">Not set</span>'; }
+  function socialHtml(list) { return (list || []).length ? `<div class="chips">${list.map(x => `<a class="chip" href="${esc(x.url)}" target="_blank" rel="noopener">${icon('link')} ${esc(x.platform)}</a>`).join('')}</div>` : '<span class="muted">No social links.</span>'; }
+  const kv = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const val = v => v ? esc(v) : '<span class="muted">Not set</span>';
+  const webLink = w => w ? `<a href="${esc(w)}" target="_blank" rel="noopener">${esc(w)}</a>` : '<span class="muted">Not set</span>';
+  const deactNote = r => r.deactivationReason ? `<div class="callout warn" style="margin-bottom:14px">${icon('ban')}<span>Deactivated ${esc(fmtWhen(r.deactivatedAt))}. Reason: ${esc(r.deactivationReason)}</span></div>` : '';
+  function activity(r) {
+    const ev = UI.canViewAudit() ? db.audit.filter(e => e.recordId === r.id).slice(0, 4) : [];
+    return `<div class="psec"><div class="psec-h">Activity<span class="grow"></span>${UI.canViewAudit() ? `<button class="btn sm ghost" data-hist>${icon('history')} Full history</button>` : ''}</div>
+      ${ev.length ? `<div class="timeline act-list">${ev.map(e => `<div class="tl-item ${e.outcome === 'Success' ? 'ok' : 'warn'}"><b>${esc(e.action)}</b><div class="meta">${esc(fmtWhen(e.at))} · ${esc(e.actor)}</div></div>`).join('')}</div>` : ''}
+      <div class="small muted">${UI.createdLine(r)}</div></div>`;
+  }
+  function contactSec(r) {
+    return `<div class="psec"><div class="psec-h">Contact and address</div><dl class="kv2">
+      ${r.contactName !== undefined ? kv('Contact person', val(r.contactName)) : ''}${kv('Phone', val(r.phone))}${kv('Email', val(r.email))}${kv('Website', webLink(r.website))}<div style="grid-column:1/-1"><dt>Address</dt><dd>${addrText(r.address)}</dd></div></dl></div>
+      <div class="psec"><div class="psec-h">Social links</div>${socialHtml(r.social)}</div>`;
+  }
+  function dhead(mark, r, kind, chips, acts) {
+    return `<div class="dhead">${mark}<div class="dh-t"><b>${esc(r.name)}</b><div class="row"><span class="mono">${esc(r.code)}</span>${statusPill(r.status)}<span class="tag">${esc(kind)}</span>${chips || ''}</div></div><div class="dh-acts">${acts}</div></div>`;
+  }
   function openCompany(c) {
+    c = L.company(c.id);
     const brs = db.branches.filter(b => b.companyId === c.id && SC.view.branch(b.id));
-    const lg = logoSrc(c);
+    const canAddBr = can(OPT, 'add') && SC.add.wholeCompany(c.id) && c.status === 'Active';
+    const acts = `${canTogCo(c) ? `<button class="btn ${c.status === 'Active' ? 'danger' : ''}" id="tog">${c.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button>` : ''}${canEditCo(c) ? `<button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : ''}`;
+    const inhRow = b => { const ov = b.overrides || []; return `<tr class="click" data-b="${b.id}" tabindex="0"><td><b>${esc(b.name)}</b><div class="small muted mono">${esc(b.code)}</div></td><td>${esc(effSet(b, 'timezone'))} ${inhPill(ov.includes('timezone'))}</td><td>${esc(effSet(b, 'language'))} ${inhPill(ov.includes('language'))}</td></tr>`; };
+    const inheriting = brs.filter(b => !(b.overrides || []).includes('timezone') || !(b.overrides || []).includes('language')).length;
     drawer({ title: c.name, sub: `Company · <span class="mono">${esc(c.code)}</span> · version ${c.version}`, wide: true,
-      body: `<div class="row" style="margin-bottom:14px"><span class="logo-thumb">${lg ? `<img src="${esc(lg)}" alt="${esc(c.name)} logo">` : icon('image')}</span>${badge(c.status)}${deactLine(c)}</div>
-      ${c.description ? `<p class="muted" style="margin-top:0">${esc(c.description)}</p>` : ''}
-      <div class="grid g2"><div class="card card-pad"><dl class="kv">
-        <dt>Arabic name</dt><dd dir="rtl" style="text-align:start">${esc(c.nameAr || '—')}</dd><dt>Legal name</dt><dd>${esc(c.legalName || '—')}</dd><dt>Registration</dt><dd>${esc(c.regRef || '—')}</dd>
-        <dt>Default timezone</dt><dd>${esc(c.timezone)}</dd><dt>Default language</dt><dd>${esc(c.language)}</dd>
-        <dt>Required contact fields</dt><dd>${(c.requiredContact || []).length ? esc(reqLabels(c.requiredContact)) : '<span class="muted">None (all optional)</span>'} <span class="req-ref">ORG-08</span></dd></dl></div>
-      <div class="card card-pad"><dl class="kv"><dt>Contact</dt><dd>${esc(c.contactName || '—')}</dd><dt>Phone</dt><dd>${esc(c.phone || '—')}</dd><dt>Email</dt><dd>${esc(c.email || '—')}</dd><dt>Website</dt><dd>${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website)}</a>` : '—'}</dd><dt>Address</dt><dd>${addrText(c.address)}</dd><dt>Social</dt><dd>${socialHtml(c.social)}</dd></dl></div></div>
-      <div class="card" style="margin-top:16px"><div class="card-head"><h3>Branches</h3><span class="tag">${brs.length}</span><div class="actions">${can(OPT, 'add') && SC.add.wholeCompany(c.id) && c.status === 'Active' ? `<button class="btn sm" id="addBr">${icon('plus')} Add branch</button>` : ''}</div></div>
-        <table class="tbl"><tbody>${brs.map(b => `<tr class="click" data-b="${b.id}" tabindex="0"><td>${codeName(b.code, b.name, esc(b.siteType))}</td><td>${badge(b.status)}</td><td class="actions">${icon('chevron-right')}</td></tr>`).join('') || '<tr><td class="muted">No branches yet.</td></tr>'}</tbody></table></div>
-      <div class="small muted stamp-line">${UI.createdLine(c)}</div>`,
-      foot: `<button class="btn ghost" id="hist">${icon('history')} History</button><span class="grow"></span>${canTogCo(c) ? `<button class="btn ${c.status === 'Active' ? 'danger' : ''}" id="tog">${c.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button>` : ''}${canEditCo(c) ? `<button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : ''}`,
+      body: dhead(coMark(c, 'lg'), c, 'Company', c.legalName ? `<span class="small muted">${esc(c.legalName)}</span>` : '', acts) + deactNote(c) + `
+      <div class="psec"><div class="psec-h">Organization</div><dl class="kv2">
+        ${kv('Arabic name', `<span dir="rtl">${val(c.nameAr)}</span>`)}${kv('Legal name', val(c.legalName))}${kv('Registration reference', val(c.regRef))}
+        ${kv('Required contact fields', (c.requiredContact || []).length ? esc(reqLabels(c.requiredContact)) : '<span class="muted">None, all optional</span>')}
+        ${c.description ? `<div style="grid-column:1/-1"><dt>Description</dt><dd>${esc(c.description)}</dd></div>` : ''}</dl></div>
+      ${contactSec(c)}
+      <div class="psec"><div class="psec-h">Defaults and inheritance</div>
+        <dl class="kv2" style="margin-bottom:12px">${kv('Default timezone', esc(c.timezone))}${kv('Default language', esc(c.language))}${kv('Branches inheriting', `${inheriting} of ${brs.length}`)}</dl>
+        ${brs.length ? `<div class="mini-list"><table class="tbl"><thead><tr><th>Branch</th><th>Timezone</th><th>Language</th></tr></thead><tbody>${brs.map(inhRow).join('')}</tbody></table></div>
+        <div class="small muted" style="margin-top:8px">Changing a company default updates only branches marked Inherited. Own values are never replaced.</div>` : ''}</div>
+      <div class="psec"><div class="psec-h">Branches <span class="tag">${brs.length}</span><span class="grow"></span>${canAddBr ? `<button class="btn sm" id="addBr">${icon('plus')} Add branch</button>` : ''}</div>
+        ${brs.length ? `<div class="mini-list"><table class="tbl"><tbody>${brs.map(b => `<tr class="click" data-b="${b.id}" tabindex="0"><td><div class="cell-user">${brMark()}<div><b>${esc(b.name)}</b><span><span class="mono">${esc(b.code)}</span> · ${esc(b.siteType || '')}</span></div></div></td><td>${statusPill(b.status)}</td><td class="actions">${icon('chevron-right', 'mute')}</td></tr>`).join('')}</tbody></table></div>`
+          : `<div class="empty" style="padding:24px">${icon('hospital')}<b>No branches yet</b><span>Add the first site of this company.</span></div>`}</div>
+      ${activity(c)}`,
       onMount: (el, close) => {
-        $$('[data-b]', el).forEach(r => r.addEventListener('click', () => { close(); openBranch(L.branch(r.dataset.b)); }));
-        $('#hist', el).addEventListener('click', () => historyDrawer(c.id, c.code + ' ' + c.name));
+        $$('[data-b]', el).forEach(r => { const go = () => { close(); openBranch(L.branch(r.dataset.b)); }; r.addEventListener('click', go); r.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
+        const h = $('[data-hist]', el); if (h) h.addEventListener('click', () => historyDrawer(c.id, c.code + ' ' + c.name));
         const ab = $('#addBr', el); if (ab) ab.addEventListener('click', () => { close(); editBranch(null, c.id); });
         const ed = $('#ed', el); if (ed) ed.addEventListener('click', () => { close(); editCompany(L.company(c.id)); });
         const tg = $('#tog', el); if (tg) tg.addEventListener('click', () => { close();
@@ -184,26 +276,27 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
       } });
   }
   function openBranch(b) {
+    b = L.branch(b.id);
     const c = L.company(b.companyId);
-    const eff = (k, label) => { const own = (b.overrides || []).includes(k); return `<dt>${label}</dt><dd>${esc(own ? b[k] : c[k])} <span class="inherit ${own ? 'inh-br' : 'inh-co'}">${own ? 'Branch value' : 'Inherited from company'}</span></dd>`; };
+    const own = k => (b.overrides || []).includes(k);
     const rule = (key, unit) => { const e = UI.effectiveRule(key, b.id); return `${esc(e.value)} ${unit} <span class="inherit ${e.source === 'Branch' ? 'inh-br' : e.source === 'Company' ? 'inh-co' : 'inh-sys'}">${e.source}</span>`; };
-    drawer({ title: b.name, sub: `Branch · <span class="mono">${esc(b.code)}</span> · parent company <b>${esc(c.code)} ${esc(c.name)}</b> · version ${b.version}`, wide: true,
-      body: `<div class="row" style="margin-bottom:14px">${badge(b.status)}<span class="tag">${esc(b.siteType)}</span>${deactLine(b)}</div>
-      ${b.description ? `<p class="muted" style="margin-top:0">${esc(b.description)}</p>` : ''}
-      <div class="grid g2"><div class="card card-pad"><h3 style="font-size:14px;margin-bottom:12px">Effective settings <span class="req-ref">ORG-06</span></h3><dl class="kv">${eff('timezone', 'Timezone')}${eff('language', 'Language')}
-        <dt>Idle timeout</dt><dd>${rule('idle_timeout', 'min')}</dd>
-        <dt>Lockout threshold</dt><dd>${rule('lockout_threshold', 'attempts')}</dd></dl>
-        <a class="btn sm" style="margin-top:12px" href="entity-rules.html?scope=${b.id}">${icon('sliders-horizontal')} Open entity rules</a></div>
-      <div class="card card-pad"><dl class="kv"><dt>Arabic name</dt><dd dir="rtl" style="text-align:start">${esc(b.nameAr || '—')}</dd><dt>Registration</dt><dd>${esc(b.regRef || '—')}</dd><dt>Phone</dt><dd>${esc(b.phone || '—')}</dd><dt>Email</dt><dd>${esc(b.email || '—')}</dd><dt>Website</dt><dd>${b.website ? `<a href="${esc(b.website)}" target="_blank" rel="noopener">${esc(b.website)}</a>` : '—'}</dd><dt>Address</dt><dd>${addrText(b.address)}</dd><dt>Social</dt><dd>${socialHtml(b.social)}</dd></dl>
-        <div class="small muted" style="margin-top:8px">Required contact fields follow the company setting: ${(c.requiredContact || []).length ? esc(reqLabels(c.requiredContact)) : 'none'}.</div></div></div>
-      <div class="grid g3" style="margin-top:16px">
-        <div class="card stat"><span class="tile t-mint">${icon('layers')}</span><div><b>${db.departments.filter(d => d.branchId === b.id).length}</b><span>Departments</span></div></div>
-        <div class="card stat"><span class="tile t-peach">${icon('warehouse')}</span><div><b>${db.warehouses.filter(w => w.branchId === b.id).length}</b><span>Warehouses</span></div></div>
-        <div class="card stat"><span class="tile t-sky">${icon('users')}</span><div><b>${new Set(db.assignments.filter(a => a.branchId === b.id && a.status === 'Active').map(a => a.userId)).size}</b><span>Users with access</span></div></div></div>
-      <div class="small muted stamp-line">${UI.createdLine(b)}</div>`,
-      foot: `<button class="btn ghost" id="hist">${icon('history')} History</button><span class="grow"></span>${canEditBr(b) ? `<button class="btn ${b.status === 'Active' ? 'danger' : ''}" id="tog">${b.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button><button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : ''}`,
+    const acts = canEditBr(b) ? `<button class="btn ${b.status === 'Active' ? 'danger' : ''}" id="tog">${b.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button><button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : '';
+    const users = new Set(db.assignments.filter(a => a.branchId === b.id && a.status === 'Active').map(a => a.userId)).size;
+    drawer({ title: b.name, sub: `Branch · <span class="mono">${esc(b.code)}</span> · version ${b.version}`, wide: true,
+      body: dhead(brMark(), b, b.siteType || 'Branch', `<span class="small muted">${esc(c.name)}</span>`, acts) + deactNote(b) + `
+      <div class="psec"><div class="psec-h">Organization</div><dl class="kv2">
+        ${kv('Parent company', `<button class="link-btn" id="goCo">${esc(c.code)} · ${esc(c.name)}</button>`)}${kv('Site type', val(b.siteType))}${kv('Arabic name', `<span dir="rtl">${val(b.nameAr)}</span>`)}${kv('Registration reference', val(b.regRef))}
+        ${kv('Departments', db.departments.filter(d => d.branchId === b.id).length)}${kv('Warehouses', db.warehouses.filter(w => w.branchId === b.id).length)}${kv('Users with access', users)}
+        ${b.description ? `<div style="grid-column:1/-1"><dt>Description</dt><dd>${esc(b.description)}</dd></div>` : ''}</dl></div>
+      ${contactSec(b)}
+      <div class="small muted" style="margin-top:-6px;margin-bottom:8px">Required contact fields follow the company: ${(c.requiredContact || []).length ? esc(reqLabels(c.requiredContact)) : 'none'}.</div>
+      <div class="psec"><div class="psec-h">Defaults and inheritance<span class="grow"></span><a class="btn sm ghost" href="entity-rules.html?scope=${b.id}">${icon('sliders-horizontal')} Entity rules</a></div><dl class="kv2">
+        ${kv('Timezone', `${esc(effSet(b, 'timezone'))} ${inhPill(own('timezone'))}`)}${kv('Language', `${esc(effSet(b, 'language'))} ${inhPill(own('language'))}`)}
+        ${kv('Idle timeout', rule('idle_timeout', 'min'))}${kv('Lockout threshold', rule('lockout_threshold', 'attempts'))}</dl></div>
+      ${activity(b)}`,
       onMount: (el, close) => {
-        $('#hist', el).addEventListener('click', () => historyDrawer(b.id, b.code + ' ' + b.name));
+        const h = $('[data-hist]', el); if (h) h.addEventListener('click', () => historyDrawer(b.id, b.code + ' ' + b.name));
+        $('#goCo', el).addEventListener('click', () => { close(); openCompany(c); });
         const ed = $('#ed', el); if (ed) ed.addEventListener('click', () => { close(); editBranch(L.branch(b.id)); });
         const tg = $('#tog', el); if (tg) tg.addEventListener('click', () => {
           close();
@@ -218,7 +311,7 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
   function contactBlock(r) {
     const a = (r && r.address) || {};
     const ctry = COUNTRIES.includes(a.country) || !a.country ? COUNTRIES : COUNTRIES.concat([a.country]);
-    return `<div class="section-t">Contact information <span class="req-ref">ORG-08</span></div>
+    return `<div class="section-t">Contact and address</div>
       <div class="field"><label for="fPhone">Contact number${rq('phone')}</label><input class="input" id="fPhone" value="${esc(r ? r.phone : '')}" maxlength="20" placeholder="+965 2222 0000"><div class="hint">International format allowed.</div><div class="err hidden" data-err="fPhone"></div></div>
       <div class="field"><label for="fEmail">Email${rq('email')}</label><input class="input" id="fEmail" type="email" value="${esc(r ? r.email : '')}" maxlength="${LIMITS.email}" placeholder="name@example.com"><div class="err hidden" data-err="fEmail"></div></div>
       <div class="field full"><label for="fWeb">Website${rq('website')}</label><input class="input" id="fWeb" value="${esc(r ? r.website : '')}" maxlength="${LIMITS.url}" placeholder="https://"><div class="err hidden" data-err="fWeb"></div></div>
@@ -228,14 +321,14 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
       ${field({ id: 'fRegion', label: 'Region', value: a.region, max: 80 })}
       ${field({ id: 'fPostal', label: 'Postal code', value: a.postal, max: 12 })}
       <div class="field"><label for="fCountry">Country${rq('address')}</label><select class="input" id="fCountry"><option value="">Select</option>${ctry.map(x => `<option ${x === (a.country || (r ? '' : 'Kuwait')) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><div class="err hidden" data-err="fCountry"></div></div>
-      <div class="section-t">Social media links <span class="req-ref">ORG-09</span></div>
+      <div class="section-t">Social links</div>
       <div class="full" id="socialRows"></div><div class="full"><button type="button" class="btn sm" id="addSoc">${icon('plus')} Add link</button></div>`;
   }
   const markReq = (el, req) => $$('[data-rq]', el).forEach(x => { x.textContent = req.includes(x.dataset.rq) ? '*' : ''; });
   function bindSocial(el, list) {
     const rows = (list || []).map(x => Object.assign({}, x));
     const draw = () => {
-      $('#socialRows', el).innerHTML = rows.length ? rows.map((x, i) => `<div class="row" style="margin-bottom:8px"><select class="input" data-sp="${i}" style="width:170px" aria-label="Platform">${PLATFORMS.map(p => `<option ${p === x.platform ? 'selected' : ''}>${p}</option>`).join('')}</select><input class="input grow" data-su="${i}" value="${esc(x.url)}" maxlength="${LIMITS.url}" placeholder="https://" aria-label="Profile URL"><button type="button" class="icon-btn" data-sx="${i}" aria-label="Remove">${icon('trash-2')}</button></div><div class="err hidden" data-err="soc${i}"></div>`).join('') : '<div class="muted small">No links. Blank values are allowed.</div>';
+      $('#socialRows', el).innerHTML = rows.length ? rows.map((x, i) => `<div class="row" style="margin-bottom:8px"><select class="input" data-sp="${i}" style="width:170px" aria-label="Platform">${PLATFORMS.map(p => `<option ${p === x.platform ? 'selected' : ''}>${p}</option>`).join('')}</select><input class="input grow" data-su="${i}" value="${esc(x.url)}" maxlength="${LIMITS.url}" placeholder="https://" aria-label="Profile URL"><button type="button" class="icon-btn" data-sx="${i}" aria-label="Remove" title="Remove">${icon('trash-2')}</button></div><div class="err hidden" data-err="soc${i}"></div>`).join('') : '<div class="muted small">No links yet. Social links are optional.</div>';
       $$('[data-sp]', el).forEach(x => x.addEventListener('change', () => rows[x.dataset.sp].platform = x.value));
       $$('[data-su]', el).forEach(x => x.addEventListener('input', () => rows[x.dataset.su].url = x.value.trim()));
       $$('[data-sx]', el).forEach(x => x.addEventListener('click', () => { rows.splice(+x.dataset.sx, 1); draw(); }));
@@ -253,7 +346,7 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
     if (req.includes('website') && !v('fWeb')) errs.fWeb = 'Website is required for this company.';
     else if (v('fWeb') && (v('fWeb').length > LIMITS.url || !validUrl(v('fWeb')))) errs.fWeb = 'Website must be a full http or https address (up to 2048 characters).';
     if (req.includes('address')) { if (!v('fA1')) errs.fA1 = 'Address line 1 is required for this company.'; if (!v('fCity')) errs.fCity = 'City is required for this company.'; if (!v('fCountry')) errs.fCountry = 'Country is required for this company.'; }
-    socials.forEach((x, i) => { if (!x.url || x.url.length > LIMITS.url || !validUrl(x.url)) errs['soc' + i] = `${x.platform}: enter a full http or https link (javascript: and other schemes are rejected).`; });
+    socials.forEach((x, i) => { if (!x.url || x.url.length > LIMITS.url || !validUrl(x.url)) errs['soc' + i] = `${x.platform}: enter a full http or https link.`; });
     const dup = socials.map(x => x.platform + x.url).filter((x, i, a) => a.indexOf(x) !== i);
     if (dup.length) errs.soc0 = 'The same social link is listed twice.';
     return { phone: v('fPhone'), email: v('fEmail'), website: v('fWeb'), address: { line1: v('fA1'), line2: v('fA2'), city: v('fCity'), region: v('fRegion'), postal: v('fPostal'), country: v('fCountry') }, social: socials.filter(x => x.url).map(x => ({ platform: x.platform, url: x.url })) };
@@ -269,23 +362,25 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
     const v0 = c ? c.version : 0;
     const st = { logo: c ? c.logo : false };
     const thumb = () => { const src = logoSrc(st); return src ? `<img src="${esc(src)}" alt="Logo preview">` : icon('image'); };
-    drawer({ title: isNew ? 'New company' : 'Edit company', sub: isNew ? 'Creating companies needs system-level permission.' : `<span class="mono">${esc(c.code)}</span> · version ${c.version}`, wide: true,
-      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="banner warn hidden" id="simWarn" style="margin-bottom:14px"></div><div class="form-grid">
-        <div class="section-t">Company</div>
-        ${field({ id: 'fCode', label: 'Company code', req: true, value: c ? c.code : '', max: 30, readonly: referenced, hint: referenced ? 'Code cannot change once referenced.' : 'Letters, digits, hyphen and underscore. Unique system-wide.' })}
+    drawer({ title: isNew ? 'New company' : 'Edit ' + c.name, sub: isNew ? 'Fields marked * are required. Creating a company needs system-level permission.' : `Company · <span class="mono">${esc(c.code)}</span> · version ${c.version}`, wide: true,
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="callout warn hidden" id="simWarn" style="margin-bottom:14px"></div><div class="form-grid c2">
+        <div class="section-t">Organization</div>
+        ${field({ id: 'fCode', label: 'Company code', req: true, value: c ? c.code : '', max: 30, readonly: referenced, hint: referenced ? 'The code cannot change once it is used.' : 'Letters, digits, hyphen and underscore. Unique across the system.' })}
         ${field({ id: 'fStatus', label: 'Status', type: 'select', req: true, value: c ? c.status : 'Active', options: [['Active', 'Active'], ['Inactive', 'Inactive']], placeholder: false, disabled: !isNew, hint: isNew ? 'An inactive company cannot receive active branches.' : 'Use Activate or Deactivate on the record.' })}
         ${field({ id: 'fName', label: 'Company name (English)', req: true, value: c ? c.name : '', max: 150 })}
-        ${field({ id: 'fNameAr', label: 'Company name (Arabic)', value: c ? c.nameAr : '', max: 150, attrs: 'dir="rtl"', hint: 'Pending decision C13: bilingual names.' })}
+        ${field({ id: 'fNameAr', label: 'Company name (Arabic)', value: c ? c.nameAr : '', max: 150, attrs: 'dir="rtl"' })}
         ${field({ id: 'fLegal', label: 'Legal name', value: c ? c.legalName : '', max: 150 })}${field({ id: 'fReg', label: 'Registration reference', value: c ? c.regRef : '', max: 50 })}
-        ${field({ id: 'fTz', label: 'Default timezone', type: 'select', req: true, value: c ? c.timezone : 'Asia/Kuwait', options: TZ.map(t => [t, t]) })}
-        ${field({ id: 'fLang', label: 'Default language', type: 'select', req: true, value: c ? c.language : 'English', options: LANG.map(t => [t, t]) })}
-        ${field({ id: 'fContact', label: 'Contact name', value: c ? c.contactName : '', max: 150 })}
+        ${field({ id: 'fContact', label: 'Contact person', value: c ? c.contactName : '', max: 150 })}
         <div class="field"><label>Logo</label><div class="row"><span class="logo-thumb" id="logoThumb">${thumb()}</span><div class="small muted">PNG or JPEG, up to 300 KB.<div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="logoBtn">${icon('image')} Choose file</button><button type="button" class="btn sm ghost" id="logoRm" ${st.logo ? '' : 'disabled'}>${icon('trash-2')} Remove</button></div></div></div><input type="file" id="logoFile" accept="image/png,image/jpeg" hidden><div class="err hidden" data-err="fLogo"></div></div>
         ${field({ id: 'fDesc', label: 'Description', type: 'textarea', value: c ? c.description : '', full: true, max: 500, hint: 'Plain text, up to 500 characters.' })}
-        <div class="section-t">Required contact fields <span class="req-ref">ORG-08</span></div>
+        <div class="section-t">Defaults for branches</div>
+        ${field({ id: 'fTz', label: 'Default timezone', type: 'select', req: true, value: c ? c.timezone : 'Asia/Kuwait', options: TZ.map(t => [t, t]) })}
+        ${field({ id: 'fLang', label: 'Default language', type: 'select', req: true, value: c ? c.language : 'English', options: LANG.map(t => [t, t]) })}
+        <div class="full callout info">${icon('info')}<span>Branches that inherit these defaults follow any change. You will see the affected branches before you save.</span></div>
+        <div class="section-t">Required contact fields</div>
         <div class="field full"><div class="rq-grid">${REQ_OPTS.map(o => `<label class="check"><input type="checkbox" data-req="${o[0]}" ${c && (c.requiredContact || []).includes(o[0]) ? 'checked' : ''}> ${o[1]}</label>`).join('')}</div><div class="hint">Applies to this company and all its branches. Code and name are always required.</div></div>
         ${contactBlock(c)}</div>`,
-      foot: `<span class="grow req-ref">ADM-02 · ORG-02 · ORG-03 · ORG-07</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv">${isNew ? 'Create company' : 'Save changes'}</button>`,
+      foot: `<span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv">${isNew ? 'Create company' : 'Save changes'}</button>`,
       onClose: () => UI.clearDirty(),
       onMount: (el, close) => {
         const socials = bindSocial(el, c ? c.social : []);
@@ -327,11 +422,11 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
           const rows = [], kept = [];
           brs.forEach(b => changed.forEach(k => {
             const label = k === 'timezone' ? 'Timezone' : 'Language';
-            if ((b.overrides || []).includes(k)) kept.push(`<li><b>${esc(b.code)}</b> ${esc(b.name)}: ${label} stays <b>${esc(b[k])}</b> (explicit branch value)</li>`);
+            if ((b.overrides || []).includes(k)) kept.push(`<li><b>${esc(b.code)}</b> ${esc(b.name)}: ${label} stays <b>${esc(b[k])}</b> (own branch value)</li>`);
             else rows.push(`<tr><td><span class="mono">${esc(b.code)}</span> ${esc(b.name)}</td><td>${label}</td><td class="muted">${esc(b[k])}</td><td><b>${esc(nv[k])}</b></td></tr>`);
           }));
           UI.confirm({ title: 'Review the effect on branches', tone: 'primary', icon: 'git-branch', wide: true, confirm: 'Save and apply',
-            body: `Changing the company default ${changed.map(k => k === 'timezone' ? 'timezone' : 'language').join(' and ')} affects only branches that inherit it. Explicit branch values are never replaced.`,
+            body: `Changing the default ${changed.map(k => k === 'timezone' ? 'timezone' : 'language').join(' and ')} affects only branches that inherit it. Own branch values are never replaced.`,
             extra: `<div class="card" style="margin-top:12px"><table class="tbl preview-tbl"><thead><tr><th>Inheriting branch</th><th>Setting</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="4" class="muted">No inheriting branches are affected.</td></tr>'}</tbody></table></div>
               ${kept.length ? `<div class="impact"><b>Not changed</b><ul>${kept.join('')}</ul></div>` : ''}`,
             onConfirm: () => commit(nv) });
@@ -359,7 +454,7 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
           save(); audit(isNew ? 'Company created' : 'Company edited', 'Company', { id: rec.id, label: rec.code + ' - ' + rec.name }, ch);
           UI.clearDirty(); close();
           toast(`Company ${rec.code} ${isNew ? 'created' : 'saved'} (version ${rec.version})${moved ? `. ${moved} inheriting branch${moved === 1 ? ' uses' : 'es use'} the new default.` : ''}`);
-          drawList();
+          if (tab !== 'companies') setTab('companies'); else refresh();
         }
       } });
   }
@@ -372,23 +467,23 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
     const cos = db.companies.filter(c => (c.status === 'Active' && scA.wholeCompany(c.id)) || (b && c.id === b.companyId));
     const defCo = b ? b.companyId : (companyId || (cos.length === 1 ? cos[0].id : ''));
     const inhOpt = (k, coId) => { const c = L.company(coId); return 'Inherit from company' + (c ? ` (${c[k]})` : ''); };
-    drawer({ title: isNew ? 'New branch' : 'Edit branch', sub: isNew ? 'A branch belongs to exactly one company.' : `<span class="mono">${esc(b.code)}</span> · version ${b.version}`, wide: true,
-      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="banner warn hidden" id="simWarn" style="margin-bottom:14px"></div><div class="form-grid">
-        <div class="section-t">Branch</div>
-        ${field({ id: 'fCo', label: 'Parent company', type: 'select', req: true, value: defCo, options: cos.map(c => [c.id, c.code + ' · ' + c.name]), disabled: referenced, hint: referenced ? 'A referenced branch cannot move to another company.' : 'Only active companies in your scope are listed.' })}
+    drawer({ title: isNew ? 'New branch' : 'Edit ' + b.name, sub: isNew ? 'Fields marked * are required. A branch belongs to exactly one company.' : `Branch · <span class="mono">${esc(b.code)}</span> · version ${b.version}`, wide: true,
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="callout warn hidden" id="simWarn" style="margin-bottom:14px"></div><div class="form-grid c2">
+        <div class="section-t">Organization</div>
+        ${field({ id: 'fCo', label: 'Parent company', type: 'select', req: true, value: defCo, options: cos.map(c => [c.id, c.code + ' · ' + c.name]), disabled: referenced, hint: referenced ? 'A branch in use cannot move to another company.' : 'Only active companies in your scope are listed.' })}
         ${field({ id: 'fStatus', label: 'Status', type: 'select', req: true, value: b ? b.status : 'Active', options: [['Active', 'Active'], ['Inactive', 'Inactive']], placeholder: false, disabled: !isNew, hint: isNew ? '' : 'Use Activate or Deactivate on the record.' })}
-        ${field({ id: 'fCode', label: 'Branch code', req: true, value: b ? b.code : '', max: 30, readonly: referenced, hint: referenced ? 'Code cannot change once referenced.' : 'Unique within the company. The same code may exist in another company.' })}
+        ${field({ id: 'fCode', label: 'Branch code', req: true, value: b ? b.code : '', max: 30, readonly: referenced, hint: referenced ? 'The code cannot change once it is used.' : 'Unique within the company.' })}
         ${field({ id: 'fSite', label: 'Site type', type: 'select', value: b ? b.siteType : 'Hospital', options: SITE.map(x => [x, x]), placeholder: false })}
         ${field({ id: 'fName', label: 'Branch name (English)', req: true, value: b ? b.name : '', max: 150 })}
         ${field({ id: 'fNameAr', label: 'Branch name (Arabic)', value: b ? b.nameAr : '', max: 150, attrs: 'dir="rtl"' })}
         ${field({ id: 'fReg', label: 'Registration reference', value: b ? b.regRef : '', max: 50 })}<div></div>
         ${field({ id: 'fDesc', label: 'Description', type: 'textarea', value: b ? b.description : '', full: true, max: 500, hint: 'Plain text, up to 500 characters.' })}
-        <div class="section-t">Settings <span class="req-ref">ORG-06</span></div>
-        <div class="full banner info">${icon('info')}<span>Leave "Inherit" to use the company default. An explicit value overrides it and is not changed when the company default changes.</span></div>
+        <div class="section-t">Defaults and inheritance</div>
+        <div class="full callout info">${icon('info')}<span>Keep "Inherit" to use the company default. An own value overrides it and does not change when the company default changes.</span></div>
         ${field({ id: 'fTz', label: 'Timezone', type: 'select', req: true, value: b && (b.overrides || []).includes('timezone') ? b.timezone : '__inherit', options: [['__inherit', inhOpt('timezone', defCo)]].concat(TZ.map(t => [t, t])), placeholder: false })}
         ${field({ id: 'fLang', label: 'Language', type: 'select', req: true, value: b && (b.overrides || []).includes('language') ? b.language : '__inherit', options: [['__inherit', inhOpt('language', defCo)]].concat(LANG.map(t => [t, t])), placeholder: false })}
         ${contactBlock(b)}</div>`,
-      foot: `<span class="grow req-ref">ORG-02 · ORG-03 · ORG-04</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv">${isNew ? 'Create branch' : 'Save changes'}</button>`,
+      foot: `<span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv">${isNew ? 'Create branch' : 'Save changes'}</button>`,
       onClose: () => UI.clearDirty(),
       onMount: (el, close) => {
         const socials = bindSocial(el, b ? b.social : []);
@@ -427,9 +522,10 @@ if (page({ active: 'companies.html', opt: OPT, title: 'Company and Branch Master
           const ch = diffRec(before, rec, BR_KEYS);
           if (isNew) ch.unshift(['Status', '', rec.status]);
           if (s(before.companyId) !== s(rec.companyId)) ch.unshift(['Parent company', (L.company(before.companyId) || {}).code || '', co.code]);
-          ['timezone', 'language'].forEach(k => { const a = (before.overrides || []).includes(k), z = rec.overrides.includes(k); if (!isNew && a !== z) ch.push([(k === 'timezone' ? 'Timezone' : 'Language') + ' source', a ? 'Explicit' : 'Inherited', z ? 'Explicit' : 'Inherited']); });
+          ['timezone', 'language'].forEach(k => { const a = (before.overrides || []).includes(k), z = rec.overrides.includes(k); if (!isNew && a !== z) ch.push([(k === 'timezone' ? 'Timezone' : 'Language') + ' source', a ? 'Own value' : 'Inherited', z ? 'Own value' : 'Inherited']); });
           save(); audit(isNew ? 'Branch created' : 'Branch edited', 'Branch', { id: rec.id, label: rec.code + ' - ' + rec.name }, ch);
-          UI.clearDirty(); close(); toast(`Branch ${rec.code} ${isNew ? 'created' : 'saved'} (version ${rec.version})`); tab = 'branches'; history.replaceState(null, '', '?tab=branches'); drawList();
+          UI.clearDirty(); close(); toast(`Branch ${rec.code} ${isNew ? 'created' : 'saved'} (version ${rec.version})`);
+          if (tab !== 'branches') setTab('branches'); else refresh();
         }
       } });
   }

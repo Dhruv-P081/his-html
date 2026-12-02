@@ -140,6 +140,8 @@
   }
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
+  /* Soft, stable colour per person so avatars are easy to tell apart. */
+  function avatarTone(name) { let h = 0; String(name || '').split('').forEach(c => { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return 'av-t' + (h % 8); }
   function initials(name) { return String(name || '?').replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase(); }
   function param(name) { return new URLSearchParams(location.search).get(name); }
   /* ADM-10: event times are recorded in the branch timezone of the active context and shown with its zone. */
@@ -346,7 +348,8 @@
     const scrim = document.createElement('div'); scrim.className = 'scrim';
     document.body.appendChild(scrim); document.body.appendChild(el);
     const close = () => { scrim.remove(); el.remove(); document.removeEventListener('keydown', key); onClose && onClose(); };
-    const key = (e) => { if (e.key === 'Escape') close(); };
+    // Escape closes only the panel on top; panels underneath stay open.
+    const key = (e) => { if (e.key !== 'Escape') return; const tops = Array.from(document.querySelectorAll('.drawer, .modal, .palette, .menu')); if (tops.length && tops[tops.length - 1] !== el) return; e.stopImmediatePropagation(); close(); };
     scrim.addEventListener('click', close);
     document.addEventListener('keydown', key);
     setTimeout(() => { const f = el.querySelector('input:not([type=hidden]):not([readonly]), select, textarea, button.primary'); f && f.focus(); }, 30);
@@ -452,59 +455,54 @@
 
     const ctx = s.ctx;
     const mods = visibleModules();
-    const onHome = !mod;
-    const rail = `<nav class="rail" aria-label="Modules">
-        <a class="logo" href="${R('home.html')}" title="${esc(brandName())} home"><img src="${esc(brandLogo())}" alt="${esc(brandName())}"></a>
-        <a href="${R('home.html')}" class="${onHome && /home\.html$/.test(here) ? 'on' : ''}" data-tip="Home">${icon('house')}</a>
-        <div class="sep"></div>
-        ${mods.map(m => `<a href="${R(m.home || 'module.html?m=' + m.id)}" class="${mod && mod.id === m.id ? 'on' : ''}" data-tip="${esc(m.name)}">${icon(m.icon)}</a>`).join('')}
-        <div class="spacer"></div>
-        <button id="railTheme" data-tip="Light or dark">${icon(prefs.theme === 'dark' ? 'sun' : 'moon')}</button>
-        <a href="${R('index.html')}" data-tip="Screen map">${icon('map')}</a>
-      </nav>`;
-    let side = '';
-    if (mod) {
-      const groups = moduleScreens(mod);
-      const activeKey = o.active || here;
-      const overview = mod.home ? `<nav class="nav"><a href="${R(mod.home)}" class="${mod.home === activeKey || (mod.home === here && !o.opt) ? 'on' : ''}">${icon('layout-dashboard')}<span>Overview</span></a></nav>` : '';
-      side = `<aside class="side">
-        <div class="side-head"><span class="tile ${mod.tile}">${icon(mod.icon)}</span><div class="grow"><b>${esc(mod.name)}</b><span>${esc(mod.sow || '')}</span></div></div>
-        ${overview}
-        ${groups.map(g => {
-          const opts = g.opts.filter(x => x.nav !== false);
-          if (!opts.length) return '';
-          return `<div class="nav-label">${esc(g.sub.name)}</div><nav class="nav">${opts.map(x => `<a href="${R(x.page)}" class="${x.page === activeKey || x.id === o.opt ? 'on' : ''}">${icon(x.icon || 'circle')}<span>${esc(x.name)}</span></a>`).join('')}</nav>`;
-        }).join('')}
-        <div class="side-foot">Prototype · FRD v1.3 · dummy data only<br><button class="link-btn" id="resetDb">Reset demo data</button></div>
-      </aside>`;
-    }
+    const activeKey = o.active || here;
     const co = L.company(ctx.companyId) || {}, br = L.branch(ctx.branchId) || {};
+    const isOn = (x) => x.page === activeKey || x.id === o.opt;
+    /* One sidebar: brand, context, search, then each module with its screen groups, then preferences and the user. */
+    const navMods = mods.map(m => {
+      const groups = moduleScreens(m).map(g => ({ sub: g.sub, opts: g.opts.filter(x => x.nav !== false) })).filter(g => g.opts.length);
+      const ov = m.home ? `<a href="${R(m.home)}" class="sb-link ${m.home === activeKey || (m.home === here && !o.opt) ? 'on' : ''}">${icon('layout-dashboard')}<span>${mods.length > 1 ? esc(m.name) : 'Overview'}</span></a>` : '';
+      return `${mods.length > 1 ? `<div class="sb-mod">${icon(m.icon)}<span>${esc(m.name)}</span></div>` : ''}${ov}
+        ${groups.map(g => `<div class="sb-label">${esc(g.sub.name)}</div>${g.opts.map(x => `<a href="${R(x.page)}" class="sb-link ${isOn(x) ? 'on' : ''}">${icon(x.icon || 'circle')}<span>${esc(x.name)}</span></a>`).join('')}`).join('')}`;
+    }).join('');
+    const side = `<aside class="sb" aria-label="Navigation">
+        <a class="sb-brand" href="${R('home.html')}"><img src="${esc(brandLogo())}" alt=""><span><b>${esc(brandName())}</b><small>Hospital administration</small></span></a>
+        <button class="sb-ctx" id="ctxBtn" title="Switch context" aria-haspopup="dialog">
+          <span class="sb-ctx-ico">${icon('building-2')}</span>
+          <span class="sb-ctx-t"><b title="${esc(co.code)}">${esc(br.name || co.name)}</b><small>${esc(co.code || '')} · ${esc(L.dName(ctx.deptId))}${ctx.warehouseId ? ' · ' + esc(L.wName(ctx.warehouseId)) : ''}</small></span>
+          ${icon('chevrons-up-down', 'mute')}
+        </button>
+        <button class="sb-search" id="gsearch" aria-label="Search screens">${icon('search')}<span>Search</span><kbd class="kbd">⌘K</kbd></button>
+        <nav class="sb-nav">
+          <a href="${R('home.html')}" class="sb-link ${/home\.html$/.test(here) ? 'on' : ''}">${icon('house')}<span>Home</span></a>
+          ${navMods}
+        </nav>
+        <div class="sb-foot">
+          <div class="sb-tools">
+            ${window.I18N ? I18N.switchHtml('sb-tool') : ''}
+            <button class="sb-tool" id="themeBtn" aria-label="Switch light or dark" title="Light or dark">${icon(prefs.theme === 'dark' ? 'sun' : 'moon')}</button>
+            <a class="sb-tool" href="${R('index.html')}" title="Screen map" aria-label="Screen map">${icon('map')}</a>
+            <button class="sb-tool" id="resetDb" title="Reset demo data" aria-label="Reset demo data">${icon('rotate-ccw')}</button>
+          </div>
+          <button class="sb-me" id="meBtn" aria-haspopup="menu"><span class="avatar ${avatarTone(u.displayName)}" translate="no">${initials(u.displayName)}</span><span class="sb-me-t"><b>${esc(u.displayName)}</b><small>${esc(rolesLabel(u.id, ctx))}</small></span>${icon('chevrons-up-down', 'mute')}</button>
+        </div>
+      </aside>`;
     const crumbs = o.crumbs ? o.crumbs.map(([t, h]) => [t, h ? (/^(https?:|\.\.|\/)/.test(h) ? h : R(h)) : null])
       : [['Home', R('home.html')]].concat(mod ? [[mod.name, mod.home && mod.home !== here ? R(mod.home) : null]] : []).concat(mod && mod.home === here ? [] : [[o.title, null]]);
     document.body.innerHTML = `
-    <div class="shell ${side ? '' : 'no-sub'}">
-      ${rail}
+    <div class="shell v3">
       ${side}
       <div class="main">
         <header class="top">
           <button class="icon-btn menu-toggle" id="menuToggle" aria-label="Menu">${icon('menu')}</button>
-          <a class="brand-name" href="${R('home.html')}">${esc(brandName())}</a>
-          <button class="gsearch" id="gsearch" aria-label="Search screens">${icon('search')}<span class="gs-t">Search screens</span><kbd class="kbd">⌘K</kbd></button>
+          <div class="crumbs">${crumbs.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`).join(icon('chevron-right', 'mute'))}</div>
           <div class="grow"></div>
-          <button class="ctx-pill" id="ctxBtn" title="Switch context" aria-haspopup="dialog">
-            <span class="avatar">${icon('building-2')}</span>
-            <span class="ctx-txt"><b title="${esc(co.code)}">${esc(co.name)} · ${esc(br.name)}</b><span>${esc(L.dName(ctx.deptId))}${ctx.clinicId ? ' · ' + esc(L.clName(ctx.clinicId)) : ''} · ${ctx.warehouseId ? esc(L.wName(ctx.warehouseId)) : 'No warehouse'}</span></span>
-            ${icon('chevron-down', 'mute')}
-          </button>
-          ${window.I18N ? I18N.switchHtml() : ''}
-          <button class="icon-btn" id="themeBtn" aria-label="Switch light or dark">${icon(prefs.theme === 'dark' ? 'sun' : 'moon')}</button>
+          <span class="top-ctx small muted">${icon('clock')} ${esc(tzLabel())}</span>
           <button class="icon-btn" aria-label="Notifications" id="bellBtn">${icon('bell')}${prefs.notifSeen ? '' : '<span class="dot"></span>'}</button>
-          <button class="me" id="meBtn" aria-haspopup="menu"><span class="avatar">${initials(u.displayName)}</span><span class="me-txt"><b>${esc(u.displayName)}</b><span>${esc(rolesLabel(u.id, ctx))}</span></span>${icon('chevron-down', 'mute')}</button>
         </header>
         <main class="content ${o.wide ? 'full' : ''}" id="content">
           <div class="page-head"><div class="grow">
-            <div class="crumbs">${crumbs.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`).join(icon('chevron-right', 'mute'))}</div>
-            <h1>${esc(o.title)}</h1>${o.subtitle ? `<div class="muted" style="margin-top:3px">${o.subtitle}</div>` : ''}</div>
+            <h1>${esc(o.title)}</h1>${o.subtitle ? `<div class="ph-sub">${o.subtitle}</div>` : ''}</div>
             <div class="actions">${o.actions || ''}</div></div>
           ${maintBanner}<div id="page">${o.body || ''}</div>
         </main>
@@ -512,8 +510,8 @@
     </div>`;
     const rs = $('#resetDb'); if (rs) rs.addEventListener('click', () => confirm({ title: 'Reset demo data?', body: 'All changes you made in this prototype are removed and you are signed out.', confirm: 'Reset', onConfirm: resetDb }));
     $('#ctxBtn').addEventListener('click', openContextSwitcher);
-    const flip = () => { prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark'; savePrefs(); document.documentElement.setAttribute('data-theme', prefs.theme); $('#themeBtn').innerHTML = icon(prefs.theme === 'dark' ? 'sun' : 'moon'); $('#railTheme').innerHTML = icon(prefs.theme === 'dark' ? 'sun' : 'moon'); };
-    $('#themeBtn').addEventListener('click', flip); $('#railTheme').addEventListener('click', flip);
+    const flip = () => { prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark'; savePrefs(); document.documentElement.setAttribute('data-theme', prefs.theme); $('#themeBtn').innerHTML = icon(prefs.theme === 'dark' ? 'sun' : 'moon'); };
+    $('#themeBtn').addEventListener('click', flip);
     $('#menuToggle').addEventListener('click', () => document.body.classList.toggle('nav-open'));
     $('#bellBtn').addEventListener('click', openNotifications);
     $('#meBtn').addEventListener('click', (e) => openUserMenu(e.currentTarget));
@@ -637,7 +635,7 @@
         <div class="field"><label for="pEmail">Email</label><input class="input" id="pEmail" value="${esc(u.email)}" autocomplete="email"><div class="err hidden" data-err="pEmail"></div></div>
         <div class="field"><label for="pTheme">Theme</label><select class="input" id="pTheme"><option value="light">Light</option><option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>Dark</option></select></div>
         <div class="field"><label for="pLayout">Home layout</label><select class="input" id="pLayout"><option value="tiles">Tiles</option><option value="list" ${prefs.layout === 'list' ? 'selected' : ''}>List</option></select></div>
-        <div class="full banner info">${icon('info')}<span>A new email address is used for password recovery only after it has been verified (USR-03).</span></div>
+        <div class="full banner info">${icon('info')}<span>A new email address is used for password recovery only after it has been verified.</span></div>
       </div>`,
       foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="pSave" disabled>Save</button>`,
       onMount: (el, close) => {
@@ -913,7 +911,7 @@
     if (!canViewAudit()) {
       toast('You do not have View Audit permission for this record.', 'err'); return;
     }
-    drawer({ title: 'History', sub: esc(title) + ' · read-only audit trail (AUD-05)',
+    drawer({ title: 'History', sub: esc(title) + ' · read-only audit trail',
       body: ev.length ? `<div class="timeline">${ev.map(e => `<div class="tl-item"><b>${esc(e.action)}</b> ${badge(e.outcome)}<div class="meta">${fmtWhen(e.at)} · ${esc(e.actor)} · ${esc(e.source)} · ${esc(e.id)}</div>${e.reason ? `<div class="small" style="margin-top:4px">Reason: ${esc(e.reason)}</div>` : ''}${e.changes.length ? `<div class="diff" style="margin-top:8px"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${e.changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1] || '(empty)')}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>` : ''}</div>`).join('')}</div>`
         : `<div class="empty">${icon('history')}<b>No history yet</b><span>Changes to this record will appear here.</span></div>` });
   }
@@ -922,7 +920,7 @@
   function statusToggle(o) {
     const deact = o.record.status === 'Active';
     confirm({ title: (deact ? 'Deactivate ' : 'Activate ') + o.label + '?',
-      body: deact ? 'The record stays in history but cannot be used for new assignments. Existing contexts that depend on it stop authorizing on the next request.' : 'The record becomes available for new selections. Children that were disabled on their own stay disabled (ADM-06).',
+      body: deact ? 'The record stays in history but cannot be used for new assignments. Existing contexts that depend on it stop authorizing on the next request.' : 'The record becomes available for new selections. Children that were disabled on their own stay disabled.',
       impact: deact ? o.impact : null, reason: true, tone: deact ? 'danger' : 'primary', confirm: deact ? 'Deactivate' : 'Activate',
       onConfirm: (reason) => {
         const before = o.record.status;
@@ -1095,5 +1093,5 @@
     historyDrawer, statusToggle, lastUpdated, codeName, prefs, savePrefs, contextPicker, effectiveRule, passwordRules, pwField, bindEyes, hasAnyAdmin, ADMIN_OPTS, rolesLabel,
     guard, scopeFor, privilegedAdmins, keepsAdmin, LAST_ADMIN_MSG, staleCheck, stampNew, stampEdit, createdLine, failure, simulatedFailure, isDirty, clearDirty, confirmLeave,
     fmtWhen, tzLabel, ctxTimezone, sessionProblem, endSession, userUsable, adminLevel,
-    approvalRequired, requestChange, pendingFor, canDecide, decideChange, openChangePassword, openMyProfile, openContextSwitcher, canViewAudit };
+    approvalRequired, requestChange, pendingFor, canDecide, decideChange, openChangePassword, openMyProfile, openContextSwitcher, canViewAudit, avatarTone };
 })();

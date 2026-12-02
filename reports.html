@@ -4,39 +4,93 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reports · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=906551b404">
-<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+<link rel="stylesheet" href="assets/styles.css?v=ec83cecd17">
+<script src="assets/icons.js?v=ec83cecd17"></script><script src="assets/data.js?v=ec83cecd17"></script><script src="assets/data-core.js?v=ec83cecd17"></script><script src="assets/data-settings.js?v=ec83cecd17"></script><script src="assets/i18n-ar.js?v=ec83cecd17"></script><script src="assets/i18n.js?v=ec83cecd17"></script><script src="assets/ui.js?v=ec83cecd17"></script>
 <style>
-#page .rp-row { color: var(--ink); align-items: flex-start; padding: 12px 18px; }
-.rp-row .tile { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; color: var(--primary); flex: none; }
-.rp-row .tile .ico { width: 17px; height: 17px; }
-[data-theme="dark"] .rp-row .tile { color: #fff; }
-.rp-row b { font-size: 13.5px; }
-.rp-row:hover b { color: var(--primary-light); }
-.rp-p { margin-top: 2px; line-height: 1.45; }
-.rp-f { margin-top: 4px; display: flex; gap: 4px; align-items: center; }
-.rp-f .ico { width: 12px; height: 12px; flex: none; }
-.rp-row > .req-ref, .rp-row > .ico { margin-top: 8px; flex: none; }
+.rc-notes { display: grid; gap: 8px; margin-bottom: 16px; }
+.rc-notes .callout { align-items: center; padding: 9px 12px; }
+.rc-notes .callout .ico { width: 16px; height: 16px; flex: none; }
+.rc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.rc { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--r-card); border: 1px solid var(--line); min-width: 0; transition: border-color .15s, box-shadow .15s; cursor: pointer; }
+.rc:hover, .rc:focus-within { border-color: var(--line-strong); box-shadow: var(--shadow-md); }
+.rc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rc .tile { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; color: var(--primary); flex: none; }
+.rc .tile .ico { width: 18px; height: 18px; }
+[data-theme="dark"] .rc .tile { color: #fff; }
+.rc h3 { margin: 4px 0 0; font-size: 14.5px; font-weight: 800; letter-spacing: -.01em; }
+.rc p { margin: 0; color: var(--sub); font-size: 12.5px; line-height: 1.5; flex: 1; }
+.rc-foot { display: flex; align-items: center; gap: 8px; padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--line); }
+.rc-foot .when { flex: 1; min-width: 0; font-size: 11.5px; color: var(--mute); display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-foot .when .ico { width: 13px; height: 13px; flex: none; }
+.rc-foot .btn .ico { width: 14px; height: 14px; }
+.rc-note { margin-top: 18px; display: flex; gap: 6px; align-items: center; }
+.rc-note .ico { width: 13px; height: 13px; }
 </style>
 </head>
 <body>
 <script>
-const { db, $, icon, esc, page } = UI;
+/* Administration report catalogue (Section 12). Per-report view permission (12-G1), scope (REP-03), export permission (REP-02). */
+const { db, $, $$, icon, esc, page } = UI;
 if (page({ active: 'reports.html', opt: 'admin.reports.view', title: 'Administration Reports', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Reports']],
-  subtitle: 'Access to each report and to its export is separately permitted. Configuration reports show current-state data; historical reconstruction is not available in this prototype. Event reports filter by date range.', body: '' })) {
+  subtitle: 'Open a report to filter, review and export it. Every view and export is recorded.', body: '' })) {
   const SC = UI.scopeFor('admin.reports.view', 'view');
   /* 12-G1: hide reports the user may not open when the catalogue has a per-report permission. */
-  const viewable = r => { const o = 'admin.reports.' + r.id.toLowerCase().replace('-', ''); return !UI.optionById(o) || UI.can(o, 'view'); };
+  const optOf = r => 'admin.reports.' + r.id.toLowerCase().replace('-', '');
+  const viewable = r => !UI.optionById(optOf(r)) || UI.can(optOf(r), 'view');
+  const canExpOf = r => UI.can('admin.reports.view', 'print') && (!UI.optionById(optOf(r)) || UI.can(optOf(r), 'print'));
   const canExp = UI.can('admin.reports.view', 'print');
-  $('#page').innerHTML = `<div class="banner info" style="margin-bottom:16px">${icon('info')}<span>Scope to be confirmed: SOW V4 lists 10 administration reports. All 13 from the requirements are shown here.</span></div>
-    <div class="banner info" style="margin-bottom:16px">${icon('shield')}<span>Report rows, totals and lookups are limited to your scope: <b>${esc(SC.all ? 'All companies' : SC.label)}</b>. ${canExp ? 'You may export (CSV, Excel, Print/PDF); every view and export is audited.' : 'Your role may view reports but not export them.'}</span></div>
-    <div class="grid g2" id="rgroups"></div>`;
-  const GROUPS = [['Access and permissions', 'key-round', ['RPT-03', 'RPT-04', 'RPT-05', 'RPT-08', 'RPT-15']], ['Organization and masters', 'building-2', ['RPT-01', 'RPT-02', 'RPT-14']],
-    ['Activity and audit', 'history', ['RPT-06', 'RPT-07', 'RPT-16']], ['People and profiles', 'users', ['RPT-12', 'RPT-13']]];
-  const known = GROUPS.reduce((a, g) => a.concat(g[2]), []), other = db.reports.filter(r => !known.includes(r.id)).map(r => r.id);
-  if (other.length) GROUPS.push(['Other reports', 'file-text', other]);
-  $('#rgroups').innerHTML = GROUPS.map(([g, ic, ids]) => { const rs = ids.map(id => db.reports.find(r => r.id === id)).filter(Boolean).filter(viewable); return rs.length ? `<div class="card"><div class="card-head"><h3>${icon(ic)} ${esc(g)}</h3><div class="actions"><span class="tag">${rs.length}</span></div></div>
-    <div>${rs.map(r => `<a class="qitem rp-row" href="report.html?id=${r.id}"><span class="tile t-sky">${icon(r.icon)}</span><div class="grow" style="min-width:0"><b>${esc(r.name)}</b><div class="small muted rp-p">${esc(r.purpose)}</div><div class="xs muted rp-f">${icon('filter')} ${esc(r.filters)}</div></div><span class="tag">${['RPT-06', 'RPT-07', 'RPT-16'].includes(r.id) ? 'Date range' : 'Current state'}</span><span class="req-ref">${r.id}</span>${icon('chevron-right', 'mute')}</a>`).join('')}</div></div>` : ''; }).join('');
+  const GROUPS = [
+    { k: 'org', name: 'Organization', ico: 'building-2', tile: 't-sky', ids: ['RPT-01', 'RPT-02'] },
+    { k: 'acc', name: 'Access and security', ico: 'shield', tile: 't-lilac', ids: ['RPT-03', 'RPT-04', 'RPT-05', 'RPT-15', 'RPT-06', 'RPT-07'] },
+    { k: 'usr', name: 'Users and lifecycle', ico: 'users', tile: 't-mint', ids: ['RPT-08', 'RPT-12', 'RPT-13', 'RPT-16'] },
+    { k: 'fin', name: 'Finance mapping', ico: 'wallet', tile: 't-peach', ids: ['RPT-14'] }];
+  const known = GROUPS.flatMap(g => g.ids), other = db.reports.filter(r => !known.includes(r.id)).map(r => r.id);
+  if (other.length) GROUPS.push({ k: 'oth', name: 'Other reports', ico: 'file-text', tile: 't-rose', ids: other });
+  const SHORT = {
+    'RPT-01': 'Companies and branches with timezone, status and setup completeness.',
+    'RPT-02': 'Departments and warehouses with owners, type and status.',
+    'RPT-03': 'Every assignment with its context, role, validity and grantor.',
+    'RPT-04': 'What each role can do on each screen, and how many users have it.',
+    'RPT-05': 'Privileged rights, where they come from and when they were last reviewed.',
+    'RPT-06': 'Sign-ins, failures, lockouts, MFA steps and session ends.',
+    'RPT-07': 'Administrative changes with before and after values.',
+    'RPT-08': 'Access and accounts that end soon or have already ended.',
+    'RPT-12': 'Employee accounts against HR status, cutoff dates and sync.',
+    'RPT-13': 'Doctors, nurses and technicians with their profile flags.',
+    'RPT-14': 'Revenue and expense accounts per department, with gaps.',
+    'RPT-15': 'Default contexts, roles per context and associated users.',
+    'RPT-16': 'Password resets by administrator, target user and outcome.' };
+  const EVENT = ['RPT-06', 'RPT-07', 'RPT-16'];
+  /* Last time the report was generated (opened, exported or printed) by anyone, from the audit log. */
+  const lastGen = r => db.audit.find(e => e.entity === 'Report' && e.recordId === r.id && /^Report (viewed|exported|printed)/.test(e.action));
+  const groups = GROUPS.map(g => Object.assign({}, g, { reps: g.ids.map(id => db.reports.find(r => r.id === id)).filter(Boolean).filter(viewable) })).filter(g => g.reps.length);
+  let fGroup = '', q = '';
+  $('#page').innerHTML = `<div class="rc-notes"><div class="callout info">${icon('shield')}<span>Rows and totals are limited to your scope: <b>${esc(SC.all ? 'All companies' : SC.label)}</b>. ${canExp ? 'You may export to CSV and Excel, and print.' : 'Your role may view reports but not export them.'}</span></div></div>
+    <div class="card" style="margin-bottom:8px"><div class="toolbar" style="border:0"><div class="search">${icon('search')}<input class="input" id="rcQ" placeholder="Search reports" aria-label="Search reports"></div><div class="fchips" id="rcChips"></div></div></div>
+    <div id="rcList"></div>
+    <div class="xs muted rc-note">${icon('info')}<span>Scope to be confirmed: SOW V4 lists 10 administration reports. All 13 from the requirements are shown.</span></div>`;
+  const match = r => !q || (r.name + ' ' + r.purpose + ' ' + (SHORT[r.id] || '')).toLowerCase().includes(q.toLowerCase());
+  function chips() {
+    $('#rcChips').innerHTML = `<button class="fchip ${!fGroup ? 'on' : ''}" data-g="" aria-pressed="${!fGroup}">All <span class="n">${groups.reduce((n, g) => n + g.reps.filter(match).length, 0)}</span></button>` + groups.map(g => `<button class="fchip ${fGroup === g.k ? 'on' : ''}" data-g="${g.k}" aria-pressed="${fGroup === g.k}">${esc(g.name)} <span class="n">${g.reps.filter(match).length}</span></button>`).join('');
+    $$('[data-g]', $('#rcChips')).forEach(b => b.addEventListener('click', () => { fGroup = b.dataset.g; draw(); }));
+  }
+  function card(r, g) {
+    const ev = lastGen(r), exp = canExpOf(r), isEv = EVENT.includes(r.id);
+    return `<article class="card rc" data-open="${r.id}">
+      <div class="rc-top"><span class="tile ${g.tile}">${icon(r.icon)}</span><span class="row" style="gap:6px">${exp ? '' : `<span class="tag" title="Your role cannot export this report">${icon('lock')} View only</span>`}<span class="tag">${icon(isEv ? 'calendar-range' : 'camera')} ${isEv ? 'Date range' : 'Current state'}</span></span></div>
+      <h3>${esc(r.name)}</h3><p>${esc(SHORT[r.id] || r.purpose)}</p>
+      <div class="rc-foot"><span class="when" title="${ev ? esc('Last generated by ' + ev.actor) : ''}">${icon('clock')}<span>${ev ? 'Last generated ' + esc(UI.fmtWhen(String(ev.at).slice(0, 16), ev.tz)) : 'Not generated yet'}</span></span><a class="btn sm" href="report.html?id=${r.id}">Open ${icon('arrow-right', 'flip-rtl')}</a></div></article>`;
+  }
+  function draw() {
+    chips();
+    const shown = groups.filter(g => !fGroup || g.k === fGroup).map(g => [g, g.reps.filter(match)]).filter(x => x[1].length);
+    $('#rcList').innerHTML = shown.length ? shown.map(([g, rs]) => `<div class="group-h">${icon(g.ico)} ${esc(g.name)} <span class="tag">${rs.length}</span></div><div class="rc-grid">${rs.map(r => card(r, g)).join('')}</div>`).join('')
+      : `<div class="card"><div class="empty">${icon('search')}<b>No reports match</b><span>Try another word or show all groups.</span> <button class="link-btn" id="rcReset">Clear search and filters</button></div></div>`;
+    $$('[data-open]', $('#rcList')).forEach(c => c.addEventListener('click', e => { if (!e.target.closest('a')) location.href = 'report.html?id=' + c.dataset.open; }));
+    const rs = $('#rcReset'); if (rs) rs.addEventListener('click', () => { q = ''; fGroup = ''; $('#rcQ').value = ''; draw(); });
+  }
+  let t; $('#rcQ').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { q = $('#rcQ').value.trim(); draw(); }, 120); });
+  draw();
 }
 </script>
 </body>

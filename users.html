@@ -4,12 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Users · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=906551b404">
-<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+<link rel="stylesheet" href="assets/styles.css?v=ec83cecd17">
+<script src="assets/icons.js?v=ec83cecd17"></script><script src="assets/data.js?v=ec83cecd17"></script><script src="assets/data-core.js?v=ec83cecd17"></script><script src="assets/data-settings.js?v=ec83cecd17"></script><script src="assets/i18n-ar.js?v=ec83cecd17"></script><script src="assets/i18n.js?v=ec83cecd17"></script><script src="assets/ui.js?v=ec83cecd17"></script>
+<style>
+/* Layout glue only. Visual components come from the Design v2 section of styles.css. */
+.fsep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 4px; }
+.toolbar .grow { flex: 1; }
+.cell-user > div { min-width: 0; }
+.cell-user .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.nowrap { white-space: nowrap; }
+.u-roles { display: flex; gap: 4px; flex-wrap: wrap; max-width: 220px; }
+.u-ctx b { display: block; font-weight: 600; white-space: nowrap; }
+.u-ctx span { font-size: 12px; color: var(--sub); }
+.tbl-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.tbl-foot .grow { flex: 1; }
+.cu-steps { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.steps .st .num { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; border: 1.5px solid currentColor; }
+.steps .st.now .num { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+[data-theme="dark"] .steps .st.now .num { color: #0A1220; }
+.steps .st.done .num .ico { width: 12px; height: 12px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--soft); border: 1px solid var(--line); }
+.seg button { border: 0; background: none; height: 32px; padding: 0 14px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 700; color: var(--sub); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.seg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.mf-grid { display: grid; gap: 14px; }
+@media (max-width: 1400px) { .hide-md { display: none; } }
+</style>
 </head>
 <body>
 <script>
-const { db, save, $, $$, icon, esc, page, can, table, drawer, field, showErrors, badge, L, toast, audit, me, uid, fmtDate, EMAIL_RE, PHONE_RE, session } = UI;
+const { db, save, $, $$, icon, esc, page, can, drawer, field, showErrors, badge, L, toast, audit, uid, fmtDate, EMAIL_RE, PHONE_RE, session } = UI;
 const OPT = 'admin.security.users';
 const canAdd = can(OPT, 'add');
 /* USR-01 / ADM-07: organizational scope. A user is in scope when one of their assignments, their HR home branch or
@@ -21,55 +44,121 @@ function inScope(u, sc) {
   return db.assignments.some(a => a.userId === u.id && sc.branch(a.branchId)) || (e && sc.branch(e.branchId)) || (u.branchId && sc.branch(u.branchId));
 }
 const visible = () => db.users.filter(u => inScope(u));
-const flagsOf = u => [u.isDoctor && 'Doctor', u.isNurse && 'Nurse', u.isTech && 'Technician'].filter(Boolean);
 /* Display status: the stored status plus block and validity (USR-24). Blocking does not overwrite the status. */
 function userStatus(u) { if (u.blocked) return 'Blocked'; const v = UI.userUsable(u); if (u.status === 'Active' && !v.ok && v.source) return 'Expired'; return u.status; }
 const empOf = u => u.empId ? L.emp(u.empId) : null;
+function addDays(d, n) { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
+const expiring = u => { const c = UI.userUsable(u).cutoff; return !!c && c >= UI.today() && c <= addDays(UI.today(), 30); };
+const pendingSep = u => { const e = empOf(u); return !!e && e.hrStatus === 'Pending separation'; };
+const avatar = u => `<span class="avatar">${u.photo ? `<img src="${u.photo}" alt="">` : UI.initials(u.displayName)}</span>`;
 function endCell(u) {
   const v = UI.userUsable(u), e = empOf(u);
-  const end = v.cutoff ? `<b>${fmtDate(v.cutoff)}</b><div class="small muted">${esc(v.source)}</div>` : '<span class="small muted">No end date</span>';
-  const hr = e && (e.hrStatus === 'Pending separation' || e.hrStatus === 'Separated') ? `<div class="small" style="margin-top:3px;color:var(--warning)">${icon('user-x')} HR ${e.hrStatus === 'Separated' ? 'separated' : 'leaving'} · last day ${fmtDate(e.lastWorkingDate)}</div>` : '';
-  return end + hr;
+  const hr = e && (e.hrStatus === 'Pending separation' || e.hrStatus === 'Separated');
+  return v.cutoff ? `<b>${fmtDate(v.cutoff)}</b><div class="small ${hr ? '' : 'muted'}" ${hr ? 'style="color:var(--warning)"' : ''}>${esc(v.source)}</div>` : '<span class="small muted">No end date</span>';
 }
-const pendingSep = () => visible().filter(u => { const e = empOf(u); return e && e.hrStatus === 'Pending separation'; });
-if (page({ active: 'users.html', opt: OPT, title: 'User Master', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Users']],
-  subtitle: 'Person-specific accounts. A new account gets no module access until an access administrator creates assignments.',
+function primaryCtx(u) {
+  const a = db.assignments.filter(x => x.userId === u.id && x.status === 'Active');
+  const d = a.find(x => x.isDefault && UI.assignmentUsable(x).ok) || a.find(x => UI.assignmentUsable(x).ok);
+  return d ? `<div class="u-ctx"><b>${esc(L.bName(d.branchId))}</b><span>${esc(L.dName(d.deptId))}</span></div>` : `<span class="badge b-warn">No access</span>`;
+}
+function rolesCell(u) {
+  const ids = [...new Set(db.assignments.filter(x => x.userId === u.id && UI.assignmentUsable(x).ok).map(x => x.roleId))];
+  if (!ids.length) return '<span class="small muted">None</span>';
+  return `<div class="u-roles">${ids.slice(0, 2).map(id => `<span class="tag">${esc(L.rName(id))}</span>`).join('')}${ids.length > 2 ? `<span class="tag" title="${esc(ids.slice(2).map(L.rName).join(', '))}">+${ids.length - 2}</span>` : ''}</div>`;
+}
+
+if (page({ active: 'users.html', opt: OPT, title: 'Users', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Users']],
+  subtitle: 'Personal sign-in accounts. New accounts have no access until an assignment is added.',
   actions: `<button class="btn" id="hrSync">${icon('refresh-cw')} HR sync</button>${canAdd ? `<button class="btn primary" id="new">${icon('user-plus')} New user</button>` : ''}`,
-  body: `${scope.all ? '' : `<div class="banner info" style="margin-bottom:14px">${icon('info')}<span>Showing users of your administrative scope only: ${esc(scope.label)}.</span></div>`}
-  <div class="grid g4" style="margin-bottom:16px" id="kpis"></div><div id="list"></div>` })) {
-  function kpis() {
-    const v = visible();
-    const n = f => v.filter(f).length;
-    $('#kpis').innerHTML = `
-      <div class="card stat"><span class="tile t-mint">${icon('user-check')}</span><div><b>${n(u => UI.userUsable(u).ok)}</b><span>Usable accounts</span></div></div>
-      <div class="card stat"><span class="tile t-rose">${icon('ban')}</span><div><b>${n(u => u.blocked)}</b><span>Blocked</span></div></div>
-      <div class="card stat"><span class="tile t-peach">${icon('user-x')}</span><div><b>${pendingSep().length}</b><span>HR separation pending</span></div></div>
-      <div class="card stat"><span class="tile t-lilac">${icon('clock')}</span><div><b>${n(u => { const c = UI.userUsable(u).cutoff; return c && c >= UI.today() && c <= addDays(UI.today(), 30); })}</b><span>Access ending in 30 days</span></div></div>`;
+  body: `${scope.all ? '' : `<div class="callout info" style="margin-bottom:14px">${icon('info')}<span>Showing users in your scope only: ${esc(scope.label)}.</span></div>`}
+  <div class="stats" id="stats"></div>
+  <div class="card"><div class="toolbar" id="tbar"></div><div class="table-wrap"><table class="tbl"><thead><tr>
+    <th>User</th><th>Type</th><th>Primary context</th><th>Roles</th><th>Access ends</th><th class="hide-md">Last sign-in</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="tbl-foot"><span class="small muted" id="cnt"></span><span class="grow"></span><button class="btn sm" data-p="-1" aria-label="Previous page">${icon('chevron-left')}</button><span class="small muted" id="pg"></span><button class="btn sm" data-p="1" aria-label="Next page">${icon('chevron-right')}</button></div></div>` })) {
+
+  const SIZE = 12;
+  const st = { q: '', quick: '', type: '', status: '', more: { cls: '', prof: '', hr: '', br: '' }, page: 1 };
+  const QUICK = {
+    active: u => userStatus(u) === 'Active',
+    locked: u => ['Locked', 'Blocked'].includes(userStatus(u)),
+    expiring,
+    sep: pendingSep,
+    review: u => !!u.hrReviewRequired,
+  };
+  const MORE = {
+    cls: (u, v) => u.classification === v,
+    prof: (u, v) => !!u[v],
+    hr: (u, v) => v === 'review' ? !!u.hrReviewRequired : (empOf(u) || {}).hrStatus === v,
+    br: (u, v) => db.assignments.some(a => a.userId === u.id && a.branchId === v) || (empOf(u) || {}).branchId === v,
+  };
+  const moreCount = () => Object.values(st.more).filter(Boolean).length;
+  const pass = (u, skip) => (skip === 'quick' || !st.quick || QUICK[st.quick](u)) && (skip === 'type' || !st.type || u.type === st.type) && (skip === 'status' || !st.status || userStatus(u) === st.status)
+    && Object.entries(st.more).every(([k, v]) => !v || MORE[k](u, v))
+    && (!st.q || (u.login + ' ' + u.displayName + ' ' + ((empOf(u) || {}).empNo || '') + ' ' + (u.email || '')).toLowerCase().includes(st.q));
+
+  function stats() {
+    const v = visible(); const n = f => v.filter(f).length;
+    const S = [['active', 'ok', 'user-check', 'Active'], ['locked', 'err', 'ban', 'Locked or blocked'], ['expiring', 'warn', 'clock', 'Ending in 30 days'], ['sep', 'violet', 'user-x', 'HR separation pending'], ['review', 'info', 'shield-alert', 'Review required']];
+    $('#stats').innerHTML = S.map(([k, c, i, l]) => `<button class="stat ${st.quick === k ? 'on' : ''}" data-q="${k}" aria-pressed="${st.quick === k}"><span class="st-ico ${c}">${icon(i)}</span><div><div class="st-v">${n(QUICK[k])}</div><div class="st-l" title="${l}">${l}</div></div></button>`).join('');
+    $$('#stats [data-q]').forEach(b => b.addEventListener('click', () => { st.quick = st.quick === b.dataset.q ? '' : b.dataset.q; st.page = 1; draw(); }));
   }
-  function addDays(d, n) { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
-  kpis();
-  const tbl = table($('#list'), {
-    searchPlaceholder: 'Search login, name or employee number', search: u => u.login + ' ' + u.displayName + ' ' + ((empOf(u) || {}).empNo || '') + ' ' + (u.email || ''),
-    filters: [
-      { label: 'Status', options: ['Active', 'Pending activation', 'Locked', 'Blocked', 'Inactive', 'Expired'].map(s => [s, s]), test: (u, v) => userStatus(u) === v },
-      { label: 'User type', options: [['Employee', 'Employee'], ['Non Employee', 'Non Employee']], test: (u, v) => u.type === v },
-      { label: 'Classification', options: db.classifications.map(c => [c, c]), test: (u, v) => u.classification === v },
-      { label: 'Profile', options: [['isDoctor', 'Doctor'], ['isNurse', 'Nurse'], ['isTech', 'Technician'], ['admitting', 'Admitting doctor'], ['mobileDisplay', 'Shown on mobile app']], test: (u, v) => !!u[v] },
-      { label: 'HR', options: [['Pending separation', 'Separation pending'], ['Separated', 'Separated'], ['review', 'Review required']], test: (u, v) => v === 'review' ? !!u.hrReviewRequired : (empOf(u) || {}).hrStatus === v },
-      { label: 'Branch', options: db.branches.filter(b => scope.branch(b.id)).map(b => [b.id, b.name]), test: (u, v) => db.assignments.some(a => a.userId === u.id && a.branchId === v) || (empOf(u) || {}).branchId === v }],
-    rows: visible,
-    columns: [
-      { label: 'User', render: u => `<div class="row"><span class="avatar">${u.photo ? `<img src="${u.photo}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">` : UI.initials(u.displayName)}</span><div class="cell-main"><b>${esc(u.displayName)}</b><span class="mono">${esc(u.login)}</span></div></div>`, sort: u => u.displayName },
-      { label: 'Type', render: u => `${esc(u.type)}<br><span class="small muted">${empOf(u) ? esc(empOf(u).empNo) : u.type === 'Employee' ? '<span style="color:var(--error)">HR link missing</span>' : 'No HR link'}</span>`, sort: u => u.type },
-      { label: 'Classification · profile', render: u => `${esc(u.classification || '—')}<div class="chips" style="margin-top:3px">${flagsOf(u).map(f => `<span class="chip" style="padding:1px 8px">${f}</span>`).join('')}${u.isDoctor && u.admitting ? '<span class="chip" style="padding:1px 8px">Admitting</span>' : ''}${u.isDoctor && u.mobileDisplay ? `<span class="chip" style="padding:1px 8px" title="Display on Mobile App">${icon('monitor-smartphone')} App</span>` : ''}</div>` },
-      { label: 'Status', render: u => badge(userStatus(u)) + (u.hrReviewRequired ? '<div style="margin-top:4px"><span class="badge b-warn">Review required</span></div>' : ''), sort: userStatus },
-      { label: 'Validity', render: u => `<span class="small">${fmtDate(u.activeFrom)} to ${u.activeTo ? fmtDate(u.activeTo) : 'open'}</span>`, sort: u => u.activeTo || '9999' },
-      { label: 'Effective access end', render: endCell, sort: u => UI.userUsable(u).cutoff || '9999' },
-      { label: 'Access', render: u => { const a = db.assignments.filter(x => x.userId === u.id); const ok = a.filter(x => UI.assignmentUsable(x).ok).length; return ok ? `<b>${ok}</b> usable` : `<span class="badge b-warn">No access</span>`; } },
-      { label: 'Last login', render: u => `<span class="small">${u.lastLogin ? UI.fmtWhen(u.lastLogin) : 'Never'}</span>`, sort: u => u.lastLogin },
-    ],
-    onRow: u => location.href = 'user.html?id=' + u.id,
-  });
+  function toolbar() {
+    const v = visible();
+    const chip = (attr, val, label, on, count) => `<button class="fchip ${on ? 'on' : ''}" data-${attr}="${esc(val)}" aria-pressed="${!!on}">${label} <span class="n">${count}</span></button>`;
+    const cnt = (skip, f) => v.filter(u => pass(u, skip) && f(u)).length;
+    const STATUSES = ['Active', 'Pending activation', 'Locked', 'Blocked', 'Inactive', 'Expired'].filter(s => s === 'Active' || s === st.status || v.some(u => userStatus(u) === s));
+    $('#tbar').innerHTML = `<div class="search">${icon('search')}<input class="input" id="q" placeholder="Search name, login or employee number" aria-label="Search users" value="${esc(st.q)}"></div>
+      <div class="fchips" role="group" aria-label="User type">${['Employee', 'Non Employee'].map(t => chip('type', t, t, st.type === t, cnt('type', u => u.type === t))).join('')}</div>
+      <span class="fsep" aria-hidden="true"></span>
+      <div class="fchips" role="group" aria-label="Status">${STATUSES.map(s => chip('status', s, s, st.status === s, cnt('status', u => userStatus(u) === s))).join('')}</div>
+      <div class="grow"></div>
+      ${st.quick || st.type || st.status || moreCount() || st.q ? `<button class="btn sm ghost" id="clr">${icon('x')} Clear</button>` : ''}
+      <button class="btn sm" id="moreF">${icon('list-filter')} More filters${moreCount() ? ` <span class="badge b-info">${moreCount()}</span>` : ''}</button>`;
+    const q = $('#q'); q.addEventListener('input', () => { st.q = q.value.trim().toLowerCase(); st.page = 1; rows(); });
+    $$('[data-type]', $('#tbar')).forEach(b => b.addEventListener('click', () => { st.type = st.type === b.dataset.type ? '' : b.dataset.type; st.page = 1; draw(); }));
+    $$('[data-status]', $('#tbar')).forEach(b => b.addEventListener('click', () => { st.status = st.status === b.dataset.status ? '' : b.dataset.status; st.page = 1; draw(); }));
+    const c = $('#clr'); if (c) c.addEventListener('click', () => { Object.assign(st, { q: '', quick: '', type: '', status: '', more: { cls: '', prof: '', hr: '', br: '' }, page: 1 }); draw(); });
+    $('#moreF').addEventListener('click', moreFilters);
+  }
+  function moreFilters() {
+    drawer({ title: 'More filters', narrow: true,
+      body: `<div class="mf-grid">
+        ${field({ id: 'mfCls', label: 'Classification', type: 'select', placeholder: 'All', value: st.more.cls, options: db.classifications.map(c => [c, c]) })}
+        ${field({ id: 'mfProf', label: 'Profile', type: 'select', placeholder: 'All', value: st.more.prof, options: [['isDoctor', 'Doctor'], ['isNurse', 'Nurse'], ['isTech', 'Technician'], ['admitting', 'Admitting doctor'], ['mobileDisplay', 'Shown on mobile app']] })}
+        ${field({ id: 'mfHr', label: 'HR', type: 'select', placeholder: 'All', value: st.more.hr, options: [['Pending separation', 'Separation pending'], ['Separated', 'Separated'], ['review', 'Review required']] })}
+        ${field({ id: 'mfBr', label: 'Branch', type: 'select', placeholder: 'All', value: st.more.br, options: db.branches.filter(b => scope.branch(b.id)).map(b => [b.id, b.name]) })}</div>`,
+      foot: `<button class="btn ghost" id="mfReset">Reset</button><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="mfGo">Apply</button>`,
+      onMount: (el, close) => {
+        $('#mfReset', el).addEventListener('click', () => { st.more = { cls: '', prof: '', hr: '', br: '' }; st.page = 1; close(); draw(); });
+        $('#mfGo', el).addEventListener('click', () => { st.more = { cls: $('#mfCls', el).value, prof: $('#mfProf', el).value, hr: $('#mfHr', el).value, br: $('#mfBr', el).value }; st.page = 1; close(); draw(); });
+      } });
+  }
+  function rows() {
+    const list = visible().filter(u => pass(u)).sort((a, b) => a.displayName.localeCompare(b.displayName));
+    const pages = Math.max(1, Math.ceil(list.length / SIZE)); st.page = Math.min(st.page, pages);
+    const slice = list.slice((st.page - 1) * SIZE, st.page * SIZE);
+    $('#rows').innerHTML = slice.length ? slice.map(u => { const e = empOf(u); const s = userStatus(u);
+      return `<tr class="click" tabindex="0" data-id="${u.id}" aria-label="Open ${esc(u.displayName)}">
+        <td><div class="cell-user">${avatar(u)}<div><b>${esc(u.displayName)}</b><span class="mono">${esc(u.login)}</span></div></div></td>
+        <td class="nowrap">${esc(u.type)}<div class="small ${e ? 'muted' : ''}" ${!e && u.type === 'Employee' ? 'style="color:var(--error)"' : ''}>${e ? esc(e.empNo) : u.type === 'Employee' ? 'HR link missing' : 'No HR link'}</div></td>
+        <td>${primaryCtx(u)}</td>
+        <td>${rolesCell(u)}</td>
+        <td>${endCell(u)}</td>
+        <td class="hide-md"><span class="small">${u.lastLogin ? UI.fmtWhen(u.lastLogin) : 'Never'}</span></td>
+        <td>${badge(s)}${u.hrReviewRequired ? '<div style="margin-top:4px"><span class="badge b-warn">Review required</span></div>' : ''}</td></tr>`; }).join('')
+      : `<tr><td colspan="7"><div class="empty">${icon('users')}<b>No users match</b><span>Try another search or clear the filters.</span>${canAdd ? `<div style="margin-top:12px"><button class="btn primary" id="emptyNew">${icon('user-plus')} New user</button></div>` : ''}</div></td></tr>`;
+    $('#cnt').textContent = `${list.length} of ${visible().length} users`;
+    $('#pg').textContent = `Page ${st.page} of ${pages}`;
+    $('[data-p="-1"]').disabled = st.page <= 1; $('[data-p="1"]').disabled = st.page >= pages;
+    $$('#rows tr.click').forEach(tr => {
+      const open = () => { location.href = 'user.html?id=' + encodeURIComponent(tr.dataset.id); };
+      tr.addEventListener('click', (e) => { if (e.target.closest('button,a')) return; open(); });
+      tr.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === tr) { e.preventDefault(); open(); } });
+    });
+    const en = $('#emptyNew'); if (en) en.addEventListener('click', create);
+  }
+  $$('[data-p]').forEach(b => b.addEventListener('click', () => { st.page += +b.dataset.p; rows(); }));
+  function draw() { stats(); toolbar(); rows(); }
 
   /* ---------- HR sync (USR-12 to USR-15, UAT-16) ----------
    * Idempotent reconcile of HR employee status against linked accounts. Separation deactivates at the cutoff;
@@ -99,81 +188,127 @@ if (page({ active: 'users.html', opt: OPT, title: 'User Master', crumbs: [['Home
     const linked = visible().filter(u => u.type === 'Employee' && u.empId);
     const ev = hrEvents().filter(x => linked.some(u => u.id === x.userId)).slice(0, 12);
     const lastSync = linked.map(u => (L.emp(u.empId) || {}).lastSync).filter(Boolean).sort().pop();
-    drawer({ title: 'HR sync', sub: `Linked employee accounts in your scope · last HR sync ${UI.fmtWhen(lastSync)}`, wide: true,
-      body: `<div class="banner info" style="margin-bottom:14px">${icon('info')}<span>Processing is idempotent: running it again does not repeat actions. Separation ends access at the next local midnight after the last working day (or an earlier HR time). HR cancellation or rehire leaves the account inactive and flags it for review. <b>HR outage policy: decision pending</b>; during an outage the last known cutoff applies.</span></div>
-        <div class="card" style="margin-bottom:14px"><div class="card-head"><h3>Separation and HR status</h3><span class="req-ref">USR-12 · USR-13 · USR-14</span></div><div class="table-wrap"><table class="tbl"><thead><tr><th>User</th><th>HR status</th><th>Last working day</th><th>Effective end</th><th>Account</th><th>Last sync</th></tr></thead><tbody>
-        ${linked.filter(u => { const e = L.emp(u.empId); return e && (e.hrStatus !== 'Active' || u.hrReviewRequired || e.hrAvailable === false); }).map(u => { const e = L.emp(u.empId), v = UI.userUsable(u); return `<tr><td><b>${esc(u.displayName)}</b><div class="mono small">${esc(e.empNo)}</div></td><td>${badge(e.hrStatus)}${e.hrAvailable === false ? ' <span class="badge b-warn">HR unavailable</span>' : ''}</td><td>${fmtDate(e.lastWorkingDate) || '—'}</td><td>${v.cutoff ? fmtDate(v.cutoff) + ' · ' + esc(v.source) : '—'}</td><td>${badge(userStatus(u))}${u.hrReviewRequired ? ' <span class="badge b-warn">Review required</span>' : ''}</td><td class="small">${UI.fmtWhen(e.lastSync)}</td></tr>`; }).join('') || `<tr><td colspan="6"><div class="empty" style="padding:16px">${icon('circle-check')}<b>No pending separations or HR exceptions</b></div></td></tr>`}
+    const exc = linked.filter(u => { const e = L.emp(u.empId); return e && (e.hrStatus !== 'Active' || u.hrReviewRequired || e.hrAvailable === false); });
+    drawer({ title: 'HR sync', sub: `Linked employee accounts in your scope · last sync ${UI.fmtWhen(lastSync)}`, wide: true,
+      body: `<div class="callout info" style="margin-bottom:6px">${icon('info')}<span>Safe to run again: nothing is repeated. Separation ends access at midnight after the last working day. A rehire leaves the account inactive for review. During an HR outage the last known cutoff applies.</span></div>
+        <div class="psec"><div class="psec-h">Separations and HR exceptions</div><div class="table-wrap"><table class="tbl"><thead><tr><th>User</th><th>HR status</th><th>Last working day</th><th>Access ends</th><th>Account</th><th>Last sync</th></tr></thead><tbody>
+        ${exc.map(u => { const e = L.emp(u.empId), v = UI.userUsable(u); return `<tr><td><div class="cell-user">${avatar(u)}<div><b>${esc(u.displayName)}</b><span class="mono">${esc(e.empNo)}</span></div></div></td><td>${badge(e.hrStatus)}${e.hrAvailable === false ? ' <span class="badge b-warn">HR unavailable</span>' : ''}</td><td>${fmtDate(e.lastWorkingDate) || '—'}</td><td>${v.cutoff ? fmtDate(v.cutoff) + '<div class="small muted">' + esc(v.source) + '</div>' : '—'}</td><td>${badge(userStatus(u))}${u.hrReviewRequired ? ' <span class="badge b-warn">Review required</span>' : ''}</td><td class="small">${UI.fmtWhen(e.lastSync)}</td></tr>`; }).join('') || `<tr><td colspan="6"><div class="empty" style="padding:16px">${icon('circle-check')}<b>No separations or HR exceptions</b></div></td></tr>`}
         </tbody></table></div></div>
-        <div class="card"><div class="card-head"><h3>Sync events and exceptions</h3></div><div class="table-wrap"><table class="tbl"><thead><tr><th>Time</th><th>User</th><th>Event</th><th>Outcome</th><th>Attempts</th><th></th></tr></thead><tbody>
-        ${ev.map(x => `<tr><td class="small">${UI.fmtWhen(x.at)}</td><td>${esc(L.uName(x.userId))}</td><td>${esc(x.type)}</td><td>${badge(x.status === 'Failed' ? 'Failure' : 'Success', x.status)}${x.error ? `<div class="small muted">${esc(x.error)}</div>` : ''}</td><td>${x.attempts}</td><td class="actions">${x.status === 'Failed' && can(OPT, 'edit') ? `<button class="btn sm" data-retry="${x.id}">${icon('rotate-ccw')} Retry</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="6"><div class="empty" style="padding:16px">${icon('history')}<b>No sync events yet</b><span>Run a reconcile to process the latest HR data.</span></div></td></tr>`}
+        <div class="psec"><div class="psec-h">Sync events</div><div class="table-wrap"><table class="tbl"><thead><tr><th>Time</th><th>User</th><th>Event</th><th>Outcome</th><th>Attempts</th><th></th></tr></thead><tbody>
+        ${ev.map(x => `<tr><td class="small">${UI.fmtWhen(x.at)}</td><td>${esc(L.uName(x.userId))}</td><td>${esc(x.type)}</td><td>${badge(x.status === 'Failed' ? 'Failure' : 'Success', x.status)}${x.error ? `<div class="small muted">${esc(x.error)}</div>` : ''}</td><td>${x.attempts}</td><td class="actions">${x.status === 'Failed' && can(OPT, 'edit') ? `<button class="btn sm" data-retry="${x.id}">${icon('rotate-ccw')} Retry</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="6"><div class="empty" style="padding:16px">${icon('history')}<b>No sync events yet</b><span>Reconcile to process the latest HR data.</span></div></td></tr>`}
         </tbody></table></div></div>`,
-      foot: `<span class="grow req-ref">USR-14 · USR-15 · UAT-16</span><button class="btn" data-close>Close</button>${can(OPT, 'edit') ? `<button class="btn primary" id="recon">${icon('refresh-cw')} Reconcile now</button>` : ''}`,
+      foot: `<span class="grow"></span><button class="btn" data-close>Close</button>${can(OPT, 'edit') ? `<button class="btn primary" id="recon">${icon('refresh-cw')} Reconcile now</button>` : ''}`,
       onMount: (el, close) => {
-        const r = $('#recon', el); if (r) r.addEventListener('click', () => { if (!UI.guard(OPT, 'edit', 'HR reconcile')) return; const n = reconcile(); audit('HR reconcile run', 'User', { id: 'hr-sync', label: 'HR sync' }, [['Changes', '', String(n)]]); toast(n ? `Reconcile complete: ${n} change${n === 1 ? '' : 's'} recorded.` : 'Reconcile complete: nothing to change.'); close(); kpis(); tbl.redraw(); openSync(); });
-        $$('[data-retry]', el).forEach(b => b.addEventListener('click', () => { if (!UI.guard(OPT, 'edit', 'HR sync retry')) return; const x = hrEvents().find(y => y.id === b.dataset.retry); x.attempts++; const e = L.emp(L.user(x.userId).empId); if (e && e.hrAvailable !== false) { x.status = 'Processed'; x.error = ''; reconcile(x.userId); toast('Retry succeeded.'); } else { save(); toast('HR is still unavailable. The last known cutoff keeps applying.', 'err'); } close(); kpis(); tbl.redraw(); openSync(); }));
+        const r = $('#recon', el); if (r) r.addEventListener('click', () => { if (!UI.guard(OPT, 'edit', 'HR reconcile')) return; const n = reconcile(); audit('HR reconcile run', 'User', { id: 'hr-sync', label: 'HR sync' }, [['Changes', '', String(n)]]); toast(n ? `Reconcile complete: ${n} change${n === 1 ? '' : 's'} recorded.` : 'Reconcile complete: nothing to change.'); close(); draw(); openSync(); });
+        $$('[data-retry]', el).forEach(b => b.addEventListener('click', () => { if (!UI.guard(OPT, 'edit', 'HR sync retry')) return; const x = hrEvents().find(y => y.id === b.dataset.retry); x.attempts++; const e = L.emp(L.user(x.userId).empId); if (e && e.hrAvailable !== false) { x.status = 'Processed'; x.error = ''; reconcile(x.userId); toast('Retry succeeded.'); } else { save(); toast('HR is still unavailable. The last known cutoff still applies.', 'err'); } close(); draw(); openSync(); }));
       } });
   });
 
+  /* ---------- Create user (USR-02, USR-03, USR-09, USR-16): Account → Profile → Access ---------- */
   function create() {
     const linked = new Set(db.users.filter(u => u.empId && u.status !== 'Inactive').map(u => u.empId));
     const emps = db.employees.filter(e => addScope.branch(e.branchId));
     const branches = db.branches.filter(b => b.status === 'Active' && addScope.branch(b.id));
     const ctxB = session().ctx.branchId;
-    drawer({ title: 'New user', sub: 'The account is created without module access. Activation is sent through an approved channel.', wide: true,
-      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="form-grid">
-        <div class="field full"><label>User type<span class="req">*</span> <span class="req-ref">USR-09</span></label><div class="tabs" id="tType"><button type="button" data-v="Employee" class="on">${icon('id-card')} Employee</button><button type="button" data-v="Non Employee">${icon('user')} Non Employee</button></div></div>
-        <div class="field full" id="empWrap"><label for="fEmp">HR employee<span class="req">*</span></label><select class="input" id="fEmp"><option value="">Select from the HR employee table</option>${emps.map(e => `<option value="${e.id}" ${linked.has(e.id) || e.hrStatus === 'Separated' ? 'disabled' : ''}>${esc(e.empNo)} · ${esc(e.name)} · ${esc(e.designation)}${linked.has(e.id) ? ' (already has a user)' : e.hrStatus === 'Separated' ? ' (separated)' : ''}</option>`).join('')}</select><div class="hint">One employee can link to only one current user account. Name and education come from HR. Only employees of your scope are listed.</div><div class="err hidden" data-err="fEmp"></div></div>
-        <div class="field full hidden" id="brWrap"><label for="fBr">Home branch<span class="req">*</span></label><select class="input" id="fBr">${branches.map(b => `<option value="${b.id}" ${b.id === ctxB ? 'selected' : ''}>${esc(L.company(b.companyId).code)} · ${esc(b.name)}</option>`).join('')}</select><div class="hint">Decides which administrators can see the account before it has assignments.</div><div class="err hidden" data-err="fBr"></div></div>
-        ${field({ id: 'fLogin', label: 'Login identifier', req: true, max: 60, hint: 'Unique system-wide. Saved in lower case.' })}
-        ${field({ id: 'fName', label: 'Display name', req: true, max: 150 })}
-        ${field({ id: 'fEmail', label: 'Email', type: 'email', hint: 'Needed for email recovery. Verified before use.' })}
-        ${field({ id: 'fMobile', label: 'Mobile', placeholder: '+965 ...' })}
-        ${field({ id: 'fAuth', label: 'Authentication source', type: 'select', req: true, value: 'Local', options: [['Local', 'Local account'], ['External', 'External identity provider (AD/SSO)']], placeholder: false })}
-        ${field({ id: 'fClass', label: 'User classification', type: 'select', options: db.classifications.map(c => [c, c]), hint: 'Does not grant permissions.' })}
-        ${field({ id: 'fFrom', label: 'Active from', type: 'date', req: true, value: UI.today() })}
-        ${field({ id: 'fTo', label: 'Active to', type: 'date', hint: 'Blank = no user-defined end. HR separation still applies.' })}
-        <div class="field"><label for="fCh">Activation channel<span class="req">*</span></label><select class="input" id="fCh"><option>Activation link by email</option><option>Temporary password by SMS</option></select></div>
-        <div class="field full"><label>Professional profile <span class="req-ref">USR-16</span></label><div class="row wrap"><label class="check"><input type="checkbox" id="fDoc"> Is Doctor</label><label class="check"><input type="checkbox" id="fNurse"> Is Nurse</label><label class="check"><input type="checkbox" id="fTech"> Is Technician</label></div><div class="hint">Profile flags do not grant module permissions or clinical privileges.</div></div>
-      </div>`,
-      foot: `<span class="grow req-ref">USR-02 · USR-03 · USR-09</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv" disabled>Create user</button>`,
+    const STEPS = ['Account', 'Profile', 'Access'];
+    drawer({ title: 'New user', sub: 'The account starts with no module access.',
+      body: `<div class="steps cu-steps" id="cuSteps"></div><div class="err-summary hidden" style="margin-bottom:14px"></div>
+        <section data-step="0">
+          <div class="psec"><div class="psec-h">User type</div><div class="seg" id="tType" role="group" aria-label="User type"><button type="button" data-v="Employee" class="on" aria-pressed="true">${icon('id-card')} Employee</button><button type="button" data-v="Non Employee" aria-pressed="false">${icon('user')} Non Employee</button></div>
+            <div class="form-grid c2" style="margin-top:14px">
+            <div class="field full" id="empWrap"><label for="fEmp">HR employee<span class="req">*</span></label><select class="input" id="fEmp"><option value="">Select an employee</option>${emps.map(e => `<option value="${e.id}" ${linked.has(e.id) || e.hrStatus === 'Separated' ? 'disabled' : ''}>${esc(e.empNo)} · ${esc(e.name)} · ${esc(e.designation)}${linked.has(e.id) ? ' (already has a user)' : e.hrStatus === 'Separated' ? ' (separated)' : ''}</option>`).join('')}</select><div class="hint">One employee, one current account. Name and education come from HR.</div><div class="err hidden" data-err="fEmp"></div></div>
+            <div class="field full hidden" id="brWrap"><label for="fBr">Home branch<span class="req">*</span></label><select class="input" id="fBr">${branches.map(b => `<option value="${b.id}" ${b.id === ctxB ? 'selected' : ''}>${esc(L.company(b.companyId).code)} · ${esc(b.name)}</option>`).join('')}</select><div class="hint">Decides which administrators see the account before it has access.</div><div class="err hidden" data-err="fBr"></div></div></div></div>
+          <div class="psec"><div class="psec-h">Sign-in</div><div class="form-grid c2">
+            ${field({ id: 'fLogin', label: 'Login', req: true, max: 60, hint: 'Unique. Saved in lower case.' })}
+            ${field({ id: 'fName', label: 'Display name', req: true, max: 150 })}
+            ${field({ id: 'fEmail', label: 'Email', type: 'email', hint: 'Used for recovery. Verified before use.' })}
+            ${field({ id: 'fMobile', label: 'Mobile', placeholder: '+965 ...' })}
+            ${field({ id: 'fAuth', label: 'Authentication', type: 'select', req: true, value: 'Local', options: [['Local', 'Local account'], ['External', 'External identity provider (AD/SSO)']], placeholder: false })}
+            <div class="field"><label for="fCh">Activation<span class="req">*</span></label><select class="input" id="fCh"><option>Activation link by email</option><option>Temporary password by SMS</option></select></div></div></div>
+        </section>
+        <section data-step="1" hidden>
+          <div class="psec"><div class="psec-h">Validity</div><div class="form-grid c2">
+            ${field({ id: 'fFrom', label: 'Active from', type: 'date', req: true, value: UI.today() })}
+            ${field({ id: 'fTo', label: 'Active to', type: 'date', hint: 'Leave blank for no end date. HR separation still applies.' })}</div></div>
+          <div class="psec"><div class="psec-h">Profile</div><div class="form-grid c2">
+            ${field({ id: 'fClass', label: 'Classification', type: 'select', options: db.classifications.map(c => [c, c]), hint: 'Does not grant permissions.' })}
+            <div class="field"><label>Professional profile</label><div class="row wrap" style="margin-top:8px"><label class="check"><input type="checkbox" id="fDoc"> Doctor</label><label class="check"><input type="checkbox" id="fNurse"> Nurse</label><label class="check"><input type="checkbox" id="fTech"> Technician</label></div><div class="hint">Profile flags do not grant permissions or clinical privileges.</div></div></div></div>
+        </section>
+        <section data-step="2" hidden>
+          <div class="psec"><div class="psec-h">Review</div><dl class="kv2" id="cuSum"></dl></div>
+          <div class="psec"><div class="psec-h">Access</div>
+            <div class="callout info">${icon('key-round')}<span>The account is created with <b>no module access</b>. Next, add an access assignment (company, branch, department and role) on the Access tab.</span></div></div>
+        </section>`,
+      foot: `<button class="btn" data-close>Cancel</button><span class="grow"></span><button class="btn" id="cuBack">${icon('arrow-left')} Back</button><button class="btn primary" id="cuNext" disabled>Next ${icon('arrow-right')}</button><button class="btn primary" id="sv" style="display:none">${icon('user-plus')} Create user</button>`,
       onMount: (el, close) => {
-        let type = 'Employee';
-        const upd = () => { $('#sv', el).disabled = !$('#fLogin', el).value.trim() || !$('#fName', el).value.trim() || !$('#fFrom', el).value || (type === 'Employee' ? !$('#fEmp', el).value : !$('#fBr', el).value); };
-        $$('#tType button', el).forEach(b => b.addEventListener('click', () => { type = b.dataset.v; $$('#tType button', el).forEach(x => x.classList.toggle('on', x === b)); $('#empWrap', el).classList.toggle('hidden', type !== 'Employee'); $('#brWrap', el).classList.toggle('hidden', type === 'Employee'); upd(); }));
+        let type = 'Employee', step = 0;
+        const val = id => $('#' + id, el).value.trim();
+        const stepErrors = (n) => {
+          const errs = {};
+          if (n === 0) {
+            const login = val('fLogin').toLowerCase(), email = val('fEmail'), empId = type === 'Employee' ? val('fEmp') : null, e = empId ? L.emp(empId) : null;
+            if (type === 'Employee' && !empId) errs.fEmp = 'Select the HR employee.';
+            else if (e && (db.users.some(u => u.empId === empId && u.status !== 'Inactive') || e.hrStatus === 'Separated')) errs.fEmp = 'This employee already has a current user or is separated.';
+            else if (e && !addScope.branch(e.branchId)) errs.fEmp = 'This employee is outside your administrative scope.';
+            if (type !== 'Employee' && !addScope.branch(val('fBr'))) errs.fBr = 'Select a branch within your scope.';
+            if (!login) errs.fLogin = 'Login is required.'; else if (!/^[a-z0-9._@-]{3,60}$/.test(login)) errs.fLogin = 'Use 3 to 60 letters, digits, dots, hyphens or @.';
+            else if (db.users.some(u => u.login === login || (u.email || '').toLowerCase() === login)) errs.fLogin = 'This login is already used.';
+            if (!val('fName')) errs.fName = 'Display name is required.';
+            if (email && !EMAIL_RE.test(email)) errs.fEmail = 'Enter a valid email.';
+            if (val('fCh').includes('email') && !email) errs.fEmail = 'Email is required for an activation link.';
+            if (val('fCh').includes('SMS') && !val('fMobile')) errs.fMobile = 'Mobile is required for SMS.';
+            if (val('fMobile') && !PHONE_RE.test(val('fMobile'))) errs.fMobile = 'Enter a valid mobile number.';
+          }
+          if (n === 1) {
+            if (!val('fFrom')) errs.fFrom = 'Active from is required.';
+            if (val('fTo') && val('fTo') < val('fFrom')) errs.fTo = 'Active to must be after active from.';
+          }
+          return errs;
+        };
+        const filled = () => step === 0 ? !!(val('fLogin') && val('fName') && (type === 'Employee' ? val('fEmp') : val('fBr'))) : step === 1 ? !!val('fFrom') : true;
+        const summary = () => { const e = type === 'Employee' ? L.emp(val('fEmp')) : null; const br = e ? L.branch(e.branchId) : L.branch(val('fBr'));
+          const flags = [['fDoc', 'Doctor'], ['fNurse', 'Nurse'], ['fTech', 'Technician']].filter(([id]) => $('#' + id, el).checked).map(x => x[1]);
+          $('#cuSum', el).innerHTML = [['Name', esc(val('fName'))], ['Login', `<span class="mono">${esc(val('fLogin').toLowerCase())}</span>`], ['Type', esc(type) + (e ? ' · ' + esc(e.empNo) : '')], ['Home branch', esc((br || {}).name || '—')], ['Email', esc(val('fEmail') || '—')], ['Mobile', esc(val('fMobile') || '—')], ['Activation', esc(val('fCh'))], ['Valid', `${fmtDate(val('fFrom'))} to ${val('fTo') ? fmtDate(val('fTo')) : 'open'}`], ['Classification', esc(val('fClass') || '—')], ['Profile', esc(flags.join(', ') || '—')]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); };
+        const show = () => {
+          $('#cuSteps', el).innerHTML = STEPS.map((s, i) => `<span class="st ${i < step ? 'done' : i === step ? 'now' : ''}"><span class="num">${i < step ? icon('check') : i + 1}</span>${s}</span>`).join('');
+          $$('section[data-step]', el).forEach(s => { s.hidden = +s.dataset.step !== step; });
+          const vis = (id, on) => { $(id, el).style.display = on ? '' : 'none'; };
+          vis('#cuBack', step > 0); vis('#cuNext', step < STEPS.length - 1); vis('#sv', step === STEPS.length - 1);
+          if (step === 2) summary();
+          upd();
+        };
+        const upd = () => { $('#cuNext', el).disabled = !filled(); $('#sv', el).disabled = !(val('fLogin') && val('fName') && val('fFrom') && (type === 'Employee' ? val('fEmp') : val('fBr'))); };
+        $$('#tType button', el).forEach(b => b.addEventListener('click', () => { type = b.dataset.v; $$('#tType button', el).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); $('#empWrap', el).classList.toggle('hidden', type !== 'Employee'); $('#brWrap', el).classList.toggle('hidden', type === 'Employee'); upd(); }));
         $('#fEmp', el).addEventListener('change', () => { const e = L.emp($('#fEmp', el).value); if (!e) return; $('#fName', el).value = e.name; if (!$('#fLogin', el).value) $('#fLogin', el).value = e.name.replace(/^Dr\.?\s*/i, '').toLowerCase().replace(/al-/g, '').split(/\s+/).slice(0, 2).join('.'); if (/Dr\./.test(e.name)) { $('#fDoc', el).checked = true; } upd(); });
-        el.addEventListener('input', upd); el.addEventListener('change', upd); upd();
+        el.addEventListener('input', upd); el.addEventListener('change', upd);
+        $('#cuNext', el).addEventListener('click', () => { if (!showErrors(el, stepErrors(step))) return; step++; show(); });
+        $('#cuBack', el).addEventListener('click', () => { showErrors(el, {}); step = Math.max(0, step - 1); show(); });
+        show();
         const doCreate = () => {
           if (!UI.guard(OPT, 'add', 'user')) return;
-          const errs = {}; const login = $('#fLogin', el).value.trim().toLowerCase(); const email = $('#fEmail', el).value.trim();
-          const empId = type === 'Employee' ? $('#fEmp', el).value : null; const e = empId ? L.emp(empId) : null;
-          if (type === 'Employee' && !empId) errs.fEmp = 'Select the HR employee.';
-          else if (e && (db.users.some(u => u.empId === empId && u.status !== 'Inactive') || e.hrStatus === 'Separated')) errs.fEmp = 'This employee already has a current user or is separated.';
-          else if (e && !addScope.branch(e.branchId)) errs.fEmp = 'This employee is outside your administrative scope.';
-          if (type !== 'Employee' && !addScope.branch($('#fBr', el).value)) errs.fBr = 'Select a branch within your scope.';
-          if (!login) errs.fLogin = 'Login identifier is required.'; else if (!/^[a-z0-9._@-]{3,60}$/.test(login)) errs.fLogin = 'Use 3 to 60 letters, digits, dots, hyphens or @.';
-          else if (db.users.some(u => u.login === login || (u.email || '').toLowerCase() === login)) errs.fLogin = 'This login identifier is already used.';
-          if (!$('#fName', el).value.trim()) errs.fName = 'Display name is required.';
-          if (email && !EMAIL_RE.test(email)) errs.fEmail = 'Enter a valid email.';
-          if ($('#fCh', el).value.includes('email') && !email) errs.fEmail = 'Email is required for an activation link.';
-          if ($('#fCh', el).value.includes('SMS') && !$('#fMobile', el).value.trim()) errs.fMobile = 'Mobile is required for SMS.';
-          if ($('#fMobile', el).value && !PHONE_RE.test($('#fMobile', el).value)) errs.fMobile = 'Enter a valid mobile number.';
-          if (!$('#fFrom', el).value) errs.fFrom = 'Active from is required.';
-          if ($('#fTo', el).value && $('#fTo', el).value < $('#fFrom', el).value) errs.fTo = 'Active to must be after active from.';
-          if (!showErrors(el, errs)) return;
+          for (const n of [0, 1]) { const errs = stepErrors(n); if (Object.keys(errs).length) { step = n; show(); showErrors(el, errs); return; } }
           if (UI.simulatedFailure()) { UI.failure('The user was not created.', doCreate); return; }
-          const brId = e ? e.branchId : $('#fBr', el).value; const br = L.branch(brId) || {};
-          const u = UI.stampNew({ id: uid('us'), login, displayName: $('#fName', el).value.trim(), type, empId, companyId: br.companyId || null, branchId: brId, email, mobile: $('#fMobile', el).value.trim(), authSource: $('#fAuth', el).value, status: 'Pending activation',
-            activeFrom: $('#fFrom', el).value, activeTo: $('#fTo', el).value, classification: $('#fClass', el).value, isDoctor: $('#fDoc', el).checked, isNurse: $('#fNurse', el).checked, isTech: $('#fTech', el).checked, admitting: false, mobileDisplay: false,
-            blocked: false, blockReason: '', expiry: $('#fTo', el).value, languages: [], services: [], details: '', education: '', flags: { a: false, b: false, c: '' }, lastLogin: '', mfa: false, hasPhoto: false, hasSignature: false,
+          const login = val('fLogin').toLowerCase(), email = val('fEmail');
+          const empId = type === 'Employee' ? val('fEmp') : null; const e = empId ? L.emp(empId) : null;
+          const brId = e ? e.branchId : val('fBr'); const br = L.branch(brId) || {};
+          const u = UI.stampNew({ id: uid('us'), login, displayName: val('fName'), type, empId, companyId: br.companyId || null, branchId: brId, email, mobile: val('fMobile'), authSource: val('fAuth'), status: 'Pending activation',
+            activeFrom: val('fFrom'), activeTo: val('fTo'), classification: val('fClass'), isDoctor: $('#fDoc', el).checked, isNurse: $('#fNurse', el).checked, isTech: $('#fTech', el).checked, admitting: false, mobileDisplay: false,
+            blocked: false, blockReason: '', expiry: val('fTo'), languages: [], services: [], details: '', education: '', flags: { a: false, b: false, c: '' }, lastLogin: '', mfa: false, hasPhoto: false, hasSignature: false,
             firstLogin: true, demoPassword: 'Temp#' + Math.floor(1000 + Math.random() * 9000) });
           db.users.push(u); save();
-          audit('User created', 'User', { id: u.id, label: u.login }, [['Login', '', u.login], ['User type', '', u.type], ['HR employee', '', e ? e.empNo : ''], ['Home branch', '', br.name || ''], ['Status', '', 'Pending activation'], ['Activation', '', $('#fCh', el).value]]);
-          UI.clearDirty(); close(); toast(`User ${u.login} created. ${$('#fCh', el).value} sent. No access yet.`); location.href = 'user.html?id=' + u.id + '&tab=access';
+          audit('User created', 'User', { id: u.id, label: u.login }, [['Login', '', u.login], ['User type', '', u.type], ['HR employee', '', e ? e.empNo : ''], ['Home branch', '', br.name || ''], ['Status', '', 'Pending activation'], ['Activation', '', val('fCh')]]);
+          UI.clearDirty(); close(); toast(`User ${u.login} created. ${val('fCh')} sent. No access yet.`); location.href = 'user.html?id=' + u.id + '&tab=access';
         };
         $('#sv', el).addEventListener('click', doCreate);
       } });
   }
   const n = $('#new'); if (n) n.addEventListener('click', create);
+  /* Deep links from Home and Administration: ?status=active|locked, ?hr=separation|review, ?new=1. */
+  const qs = UI.param('status'), qh = UI.param('hr');
+  if (qs === 'active' || qs === 'locked') st.quick = qs;
+  if (qh === 'separation') st.quick = 'sep'; else if (qh === 'review') st.quick = 'review';
+  draw();
+  if (UI.param('new') === '1' && canAdd) create();
 }
 </script>
 </body>

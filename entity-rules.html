@@ -4,27 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entity Rules · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=906551b404">
-<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+<link rel="stylesheet" href="assets/styles.css?v=ec83cecd17">
+<script src="assets/icons.js?v=ec83cecd17"></script><script src="assets/data.js?v=ec83cecd17"></script><script src="assets/data-core.js?v=ec83cecd17"></script><script src="assets/data-settings.js?v=ec83cecd17"></script><script src="assets/i18n-ar.js?v=ec83cecd17"></script><script src="assets/i18n.js?v=ec83cecd17"></script><script src="assets/ui.js?v=ec83cecd17"></script>
 </head>
 <body>
 <script>
+/* Entity Rule Screen (FRD v1.3: RUL-01 to RUL-05, ADM-07, OPS-01). */
 const { db, save, $, $$, icon, esc, page, can, drawer, field, showErrors, badge, L, toast, audit, me, nowStamp, uid, fmtDate, fmtWhen, confirm, historyDrawer } = UI;
 const OPT = 'admin.org.rules';
 const SC = { view: UI.scopeFor(OPT, 'view'), add: UI.scopeFor(OPT, 'add'), edit: UI.scopeFor(OPT, 'edit'), approve: UI.scopeFor(OPT, 'approve') };
-const canAdd = can(OPT, 'add'), canEnd = can(OPT, 'edit'), canApprove = can(OPT, 'approve');
-if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Entity Rules']],
-  subtitle: 'Approved administrative settings from a controlled catalog. Branch value wins over company value, which wins over the system default.',
+const canAdd = can(OPT, 'add');
+if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Entity rules']],
+  actions: `<div class="scope-pick"><label for="scope">Show values for</label><select class="input" id="scope"></select></div>`,
+  subtitle: 'Approved settings from a controlled catalog. A branch value wins over a company value, which wins over the system default.',
   body: `<style>
+    .rtile { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--primary); }
+    [data-theme="dark"] .rtile { color: var(--ink); }
+    .effv { font-size: 17px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
     .eff-period { display: block; font-size: 11.5px; color: var(--mute); margin-top: 2px; }
-    .vers-tbl td { vertical-align: top; }
-    .vers-tbl input[type=checkbox] { width: 16px; height: 16px; }
-    .card-pad .big { font-size: 20px; }
+    .rules-tbl td { vertical-align: middle; }
+    .rules-tbl .desc { font-size: 12px; color: var(--sub); display: block; max-width: 270px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .scope-pick { display: flex; align-items: center; gap: 8px; }
+    .scope-pick label { font-size: 12.5px; font-weight: 700; color: var(--sub); white-space: nowrap; }
+    .scope-pick select { height: 36px; min-width: 240px; max-width: 320px; }
+    .dhead { display: flex; gap: 14px; align-items: center; padding-bottom: 14px; flex-wrap: wrap; }
+    .dhead .rtile { width: 52px; height: 52px; border-radius: 14px; }
+    .dhead .rtile .ico { width: 24px; height: 24px; }
+    .dhead .dh-t { flex: 1; min-width: 220px; }
+    .dhead .dh-t b { font-size: 18px; font-weight: 800; display: block; }
+    .dhead .dh-t .row { margin-top: 6px; flex-wrap: wrap; gap: 6px; }
+    .dhead .dh-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .ladder { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: stretch; }
+    .ladder.two { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+    .ladder > .arr { display: grid; place-items: center; color: var(--mute); }
+    .rung { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); min-width: 0; }
+    .rung.win { border-color: var(--primary-light); box-shadow: var(--ring); }
+    .rung.none .v { color: var(--mute); font-size: 14px; font-weight: 700; }
+    .rung .k { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; color: var(--mute); letter-spacing: .04em; text-transform: uppercase; }
+    .rung .k .grow { flex: 1; }
+    .rung .v { font-size: 22px; font-weight: 800; letter-spacing: -.02em; margin-top: 6px; }
+    .rung .p { font-size: 12px; color: var(--sub); margin-top: 2px; overflow-wrap: anywhere; }
+    .vlist .tl-item { padding-bottom: 14px; }
+    .vhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .vhead .grow { flex: 1; }
+    .vhead .vval { font-size: 15px; font-weight: 800; }
+    .vacts { display: inline-flex; gap: 6px; flex-wrap: wrap; }
     .preview-tbl td, .preview-tbl th { font-size: 12.5px; }
   </style>
-  <div class="card card-pad" style="margin-bottom:16px"><div class="row wrap"><div class="field" style="min-width:320px"><label for="scope">Show effective values for</label><select class="input" id="scope"></select></div>
-    <div class="legend" style="margin-inline-start:auto"><span><span class="inherit inh-sys">System</span> default</span><span><span class="inherit inh-co">Company</span> override</span><span><span class="inherit inh-br">Branch</span> override</span><span class="tag" title="Organizational scope of your permissions">${icon('shield-check')} ${esc(SC.view.label)}</span></div></div></div>
-    <div id="pendingBox"></div><div class="card" id="rulesCard"></div>` })) {
+  <div class="stats" id="stats"></div>
+  <div id="pendingBox"></div>
+  <div class="card" id="rulesCard"><div class="toolbar">
+    <div class="search" style="max-width:300px;flex:1">${icon('search')}<input class="input" id="q" placeholder="Search rules" aria-label="Search rules" style="height:34px;font-size:12.5px"></div>
+    <div class="fchips" id="chips"></div>
+  </div><div class="table-wrap" id="rulesBody"></div></div>
+  <div class="small muted" style="margin-top:10px;display:flex;gap:8px;align-items:center">${icon('shield-check')} Your scope: <b>${esc(SC.view.label)}</b></div>` })) {
 
   const scopeSel = $('#scope');
   const visCos = db.companies.filter(c => SC.view.company(c.id));
@@ -69,112 +102,129 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
   /* Who may act on a version at its scope (ADM-07). */
   const inScope = (sc, sk, sid) => sk === 'system' ? sc.all : sk === 'company' ? sc.wholeCompany(sid) : sc.branch(sid);
   const visible = v => inScope(SC.view, v.scope, v.scopeId) || v.scope === 'system' || (v.scope === 'company' && SC.view.company(v.scopeId));
+  const allowedTxt = r => r.type === 'number' ? `${r.min} to ${r.max} ${r.unit}` : r.type === 'boolean' ? 'On or off' : (r.options || []).join(', ');
+  const ruleIcon = r => r.security ? 'shield-check' : r.type === 'boolean' ? 'toggle-right' : r.type === 'enum' ? 'list' : 'sliders-horizontal';
+  const ruleTile = r => r.security ? 't-rose' : r.type === 'enum' ? 't-mint' : 't-sky';
 
-  function draw() {
-    if (!scopeSel.value) { $('#rulesCard').innerHTML = `<div class="empty">${icon('shield-off')}<b>No scope available</b><span>You have no company or branch in your scope.</span></div>`; return; }
+  /* ---- List: stats, chips and rule rows ---- */
+  const F = { q: '', stat: 'all', src: '' };
+  const upcoming = r => db.ruleVersions.filter(v => v.key === r.key && visible(v) && (['Pending approval', 'Draft'].includes(v.status) || (v.status === 'Scheduled' && v.from > vToday(v))));
+  const pendingOf = r => db.ruleVersions.filter(v => v.key === r.key && visible(v) && v.status === 'Pending approval');
+  const scheduledOf = r => db.ruleVersions.filter(v => v.key === r.key && visible(v) && v.status === 'Scheduled' && v.from > vToday(v));
+  const coOv = r => { const sc = scope(); return !!winner(r.key, 'company', sc.companyId); };
+  const brOv = r => { const sc = scope(); return sc.kind === 'branch' ? !!winner(r.key, 'branch', sc.id) : db.branches.some(b => b.companyId === sc.companyId && SC.view.branch(b.id) && winner(r.key, 'branch', b.id)); };
+  const STAT_TEST = { all: () => true, company: coOv, branch: brOv, pending: r => pendingOf(r).length > 0, scheduled: r => scheduledOf(r).length > 0 };
+  function drawStats() {
     const sc = scope();
+    const st = (q, ico, tone, v, l) => `<button class="stat ${F.stat === q ? 'on' : ''}" data-q="${q}" aria-pressed="${F.stat === q}"><span class="st-ico ${tone}">${icon(ico)}</span><div><div class="st-v">${v}</div><div class="st-l">${l}</div></div></button>`;
+    const n = q => db.rules.filter(STAT_TEST[q]).length;
+    $('#stats').innerHTML = st('all', 'sliders-horizontal', 'info', db.rules.length, 'Rules')
+      + st('company', 'building-2', 'info', n('company'), 'Overridden at company')
+      + st('branch', 'hospital', 'violet', n('branch'), sc.kind === 'branch' ? 'Overridden at branch' : 'Overridden at a branch')
+      + st('pending', 'clock', 'warn', n('pending'), 'Pending approval')
+      + st('scheduled', 'calendar-clock', 'ok', n('scheduled'), 'Scheduled');
+    $$('#stats [data-q]').forEach(b => b.addEventListener('click', () => { F.stat = F.stat === b.dataset.q && b.dataset.q !== 'all' ? 'all' : b.dataset.q; drawList(); }));
+  }
+  function drawChips() {
+    const sc = scope();
+    const base = db.rules.filter(STAT_TEST[F.stat]);
+    const cnt = v => base.filter(r => !v || (v === 'Security' ? r.security : resolve(r, sc.kind, sc.id).source === v)).length;
+    const chip = (v, l) => `<button class="fchip ${F.src === v ? 'on' : ''}" data-src="${v}" aria-pressed="${F.src === v}">${l} <span class="n">${cnt(v)}</span></button>`;
+    $('#chips').innerHTML = chip('', 'All') + chip('System', 'System default') + chip('Company', 'Company value') + (sc.kind === 'branch' ? chip('Branch', 'Branch value') : '') + chip('Security', 'Security');
+    $$('#chips [data-src]').forEach(b => b.addEventListener('click', () => { F.src = F.src === b.dataset.src ? '' : b.dataset.src; drawList(); }));
+  }
+  function drawList() {
+    drawStats(); drawChips();
+    const sc = scope();
+    const q = F.q.toLowerCase();
+    const rows = db.rules.filter(STAT_TEST[F.stat]).filter(r => !F.src || (F.src === 'Security' ? r.security : resolve(r, sc.kind, sc.id).source === F.src))
+      .filter(r => !q || (r.name + ' ' + r.key + ' ' + r.desc + ' ' + r.owner).toLowerCase().includes(q));
+    $('#rulesBody').innerHTML = rows.length ? `<table class="tbl rules-tbl"><thead><tr><th>Rule</th><th>Effective value</th><th>Effective period</th><th>Would inherit</th><th>Upcoming</th><th></th></tr></thead><tbody>
+      ${rows.map(r => { const e = resolve(r, sc.kind, sc.id); const up = upcoming(r);
+        return `<tr class="click" data-k="${r.key}" tabindex="0" aria-label="Open ${esc(r.name)}"><td><div class="cell-user"><span class="rtile ${ruleTile(r)}">${icon(ruleIcon(r))}</span><div style="min-width:0"><b>${esc(r.name)}${r.security ? ' <span class="tag">Security</span>' : ''}</b><span class="desc">${esc(r.desc)}</span></div></div></td>
+        <td><div class="row" style="gap:8px"><span class="effv">${esc(fmtVal(r, e.value))}</span><span class="inherit ${srcCls(e.source)}">${e.source}</span></div></td>
+        <td class="small">${e.version ? esc(period(e.version)) + `<span class="eff-period">Version ${e.version.version}</span>` : '<span class="muted">System default, no end date</span>'}</td>
+        <td class="small">${esc(fmtVal(r, e.inherited.value))} <span class="inherit ${srcCls(e.inherited.source)}">${e.inherited.source}</span></td>
+        <td>${up.map(v => badge(v.status, `${v.status} ${fmtDate(v.from)}`)).join(' ') || '<span class="muted">—</span>'}</td><td class="actions">${icon('chevron-right', 'mute')}</td></tr>`; }).join('')}
+      </tbody></table>` : `<div class="empty">${icon('search')}<b>No rules match</b><span>Try a different search or clear the filters.</span> <button class="link-btn" id="clr">Clear filters</button></div>`;
+    $$('#rulesBody [data-k]').forEach(tr => { const go = () => openRule(db.rules.find(r => r.key === tr.dataset.k)); tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });
+    const clr = $('#clr'); if (clr) clr.addEventListener('click', () => { F.q = ''; F.stat = 'all'; F.src = ''; $('#q').value = ''; drawList(); });
+  }
+  function draw() {
+    if (!scopeSel.value) { $('#rulesBody').innerHTML = `<div class="empty">${icon('shield-off')}<b>No scope available</b><span>You have no company or branch in your scope.</span></div>`; return; }
     const pend = db.ruleVersions.filter(v => v.status === 'Pending approval' && visible(v));
-    $('#pendingBox').innerHTML = pend.length ? `<div class="banner warn" style="margin-bottom:16px">${icon('clock')}<span>${pend.length} rule change${pend.length > 1 ? 's are' : ' is'} waiting for an independent approver. Pending changes have no effect.</span></div>` : '';
-    $('#rulesCard').innerHTML = `<div class="table-wrap"><table class="tbl"><thead><tr><th>Rule</th><th>Allowed range</th><th>System default</th><th>${sc.kind === 'branch' ? 'Inherited (company or system)' : 'Inherited (system)'}</th><th>Effective value</th><th>Overrides allowed</th><th>Upcoming</th><th></th></tr></thead><tbody>
-      ${db.rules.map(r => { const e = resolve(r, sc.kind, sc.id); const up = db.ruleVersions.filter(v => v.key === r.key && visible(v) && (['Pending approval', 'Draft'].includes(v.status) || (v.status === 'Scheduled' && v.from > vToday(v))));
-        return `<tr class="click" data-k="${r.key}" tabindex="0"><td><div class="cell-main"><b>${esc(r.name)}</b><span class="mono">${esc(r.key)}</span> ${r.security ? '<span class="tag">Security</span>' : ''}</div></td>
-        <td class="small">${r.type === 'number' ? `${r.min} to ${r.max} ${esc(r.unit)}` : r.type === 'boolean' ? 'On or off' : esc((r.options || []).join(', '))}</td>
-        <td>${esc(fmtVal(r, r.sysDefault))}</td>
-        <td>${esc(fmtVal(r, e.inherited.value))} <span class="inherit ${srcCls(e.inherited.source)}">${e.inherited.source}</span></td>
-        <td><b>${esc(fmtVal(r, e.value))}</b> <span class="inherit ${srcCls(e.source)}">${e.source}</span><span class="eff-period">${e.version ? esc(period(e.version)) + ' · v' + e.version.version : 'System default, no end date'}</span></td>
-        <td class="small">${r.allow.length ? r.allow.map(a => a[0].toUpperCase() + a.slice(1)).join(', ') : '<span class="muted">System only</span>'}</td>
-        <td>${up.map(v => badge(v.status, `${v.status} ${fmtDate(v.from)}`)).join(' ') || '<span class="muted">—</span>'}</td><td class="actions">${icon('chevron-right')}</td></tr>`; }).join('')}
-      </tbody></table></div>`;
-    $$('[data-k]').forEach(tr => { const go = () => openRule(db.rules.find(r => r.key === tr.dataset.k)); tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
+    $('#pendingBox').innerHTML = pend.length ? `<div class="callout warn" style="margin-bottom:16px">${icon('clock')}<span>${pend.length} rule change${pend.length > 1 ? 's are' : ' is'} waiting for an independent approver. Pending changes have no effect until approved.</span></div>` : '';
+    drawList();
   }
+  let qT; $('#q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => { F.q = $('#q').value.trim(); drawList(); }, 150); });
   draw();
-  /* ---- Shared page helpers: scope, concurrency, saving state, status changes ---- */
-  const clone = o => JSON.parse(JSON.stringify(o || {}));
-  const s = v => (v == null ? '' : String(v));
-  const upd = r => `<span class="small muted">${esc(r.updatedBy || '')}<br>${esc(UI.fmtWhen(r.updatedAt))}</span>`;
-  const outOfScope = () => toast('This record is outside your organizational scope. Nothing was changed.', 'err');
-  function staleBlock(list, id, v0) {
-    const m = UI.staleCheck(list, id, v0);
-    if (m) { UI.confirm({ title: 'This record has changed', body: esc(m), tone: 'warn', icon: 'triangle-alert', confirm: 'OK' }); return true; }
-    return false;
-  }
+
+  /* ---- Shared page helpers ---- */
   /* OPS-01: the save button is disabled while saving, so a retry can never create a duplicate. */
   function busySave(btn, fn) {
     if (!btn || btn.dataset.busy) return;
     const t = btn.innerHTML; btn.dataset.busy = '1'; btn.disabled = true; btn.innerHTML = 'Saving…';
     setTimeout(() => { try { fn(); } finally { if (document.body.contains(btn)) { delete btn.dataset.busy; btn.innerHTML = t; btn.disabled = false; btn.dispatchEvent(new Event('regate', { bubbles: true })); } } }, 250);
   }
-  /* Buttons stay disabled until the required fields have values. */
-  function gate(el, btn, test) { const run = () => { if (!btn.dataset.busy) btn.disabled = !test(); }; el.addEventListener('input', run); el.addEventListener('change', run); el.addEventListener('regate', run); run(); return run; }
-  /* Activate or deactivate with guard, scope, concurrency, last-admin and failure handling (ADM-05, ADM-06, ADM-11, OPS-01). */
-  function setStatus(o) {
-    const r0 = db[o.list].find(x => x.id === o.id); if (!r0) return;
-    if (!UI.guard(OPT, o.action || 'edit', o.label)) return;
-    if (!o.inScope()) { outOfScope(); return; }
-    const v0 = r0.version, deact = r0.status === 'Active';
-    const keeps = () => !deact || UI.keepsAdmin(d => { d[o.list].find(x => x.id === o.id).status = 'Inactive'; });
-    const blocked = () => { UI.confirm({ title: 'Deactivation blocked', body: esc(UI.LAST_ADMIN_MSG), tone: 'warn', icon: 'shield-alert', confirm: 'OK' }); audit('Deactivation blocked', o.entity, { id: o.id, label: o.label }, [], { outcome: 'Denied', reason: UI.LAST_ADMIN_MSG }); };
-    if (!keeps()) { blocked(); return; }
-    UI.confirm({ title: (deact ? 'Deactivate ' : 'Activate ') + o.label + '?', wide: !!o.extra,
-      body: deact ? 'The record stays in history but cannot be used for new assignments. Existing contexts that depend on it stop authorizing on the next request.' : 'The record becomes available for new selections. Children that were disabled on their own stay disabled (ADM-06).',
-      impact: deact ? o.impact : null, extra: deact ? (o.extra || '') : '', reason: true, tone: deact ? 'danger' : 'primary', confirm: deact ? 'Deactivate' : 'Activate',
-      onConfirm: reason => apply(reason) });
-    function apply(reason) {
-      if (!UI.guard(OPT, o.action || 'edit', o.label)) return;
-      if (!o.inScope()) { outOfScope(); return; }
-      if (staleBlock(o.list, o.id, v0)) return;
-      if (!keeps()) { blocked(); return; }
-      if (UI.simulatedFailure()) { UI.failure('The status change was not saved.', () => apply(reason)); return; }
-      const rec = db[o.list].find(x => x.id === o.id); const before = rec.status;
-      rec.status = deact ? 'Inactive' : 'Active';
-      if (deact) { rec.deactivationReason = reason; rec.deactivatedAt = nowStamp(); } else { delete rec.deactivationReason; delete rec.deactivatedAt; }
-      UI.stampEdit(rec); save();
-      audit((deact ? 'Deactivated ' : 'Reactivated ') + o.entity.toLowerCase(), o.entity, { id: rec.id, label: o.label }, [['Status', before, rec.status]], { reason });
-      toast(`${o.label} ${deact ? 'deactivated' : 'activated'} (version ${rec.version})`);
-      o.done && o.done();
-    }
-  }
-  /* Assignment timing for impact lists (DEP-03, WH-03). */
-  function asgWhen(a) {
-    const t = UI.today();
-    if (a.from > t) return ['future', 'Future', 'b-info'];
-    if (a.to && a.to < t) return ['ended', 'Ended', 'b-neutral'];
-    return UI.assignmentUsable(a).ok ? ['current', 'Current', 'b-ok'] : ['current', 'Current, not usable', 'b-warn'];
-  }
-  function asgTable(list, empty) {
-    return `<div class="card" style="margin-top:12px;max-height:260px;overflow:auto"><table class="tbl preview-tbl"><thead><tr><th>User</th><th>Role</th><th>Context</th><th>Dates</th><th>Timing</th></tr></thead><tbody>${list.map(a => { const w = asgWhen(a); return `<tr><td><b>${esc(L.uName(a.userId))}</b></td><td>${esc(L.rName(a.roleId))}</td><td class="small">${esc(UI.tupleText(a, true))}</td><td class="small">${esc(UI.fmtDate(a.from))} to ${a.to ? esc(UI.fmtDate(a.to)) : 'open-ended'}</td><td><span class="badge ${w[2]}">${w[1]}</span></td></tr>`; }).join('') || `<tr><td colspan="5" class="muted">${esc(empty)}</td></tr>`}</tbody></table></div>`;
-  }
 
   const ruleOf = key => db.rules.find(r => r.key === key);
   const approvalFor = (r, sk, sid) => !!r.security && resolve(ruleOf('admin_approval'), sk, sid).value === true;
-  const verLabel = v => `v${v.version} · ${scopeName(v)}`;
+  const verLabel = v => `Version ${v.version} · ${scopeName(v)}`;
+  const TL_TONE = { Active: 'ok', Scheduled: '', 'Pending approval': 'warn', Draft: 'mute', Superseded: 'mute', Inactive: 'mute' };
+
+  /* Inheritance ladder: System, then Company, then Branch. The most specific value in force wins (RUL-01). */
+  function ladder(r, sc) {
+    const sys = winner(r.key, 'system', null);
+    const co = winner(r.key, 'company', sc.companyId);
+    const br = sc.kind === 'branch' ? winner(r.key, 'branch', sc.id) : null;
+    const win = br ? 'branch' : co ? 'company' : 'system';
+    const rung = (k, label, sub, v, allowed, fallbackVal) => {
+      const has = v || fallbackVal !== undefined;
+      return `<div class="rung ${win === k ? 'win' : ''} ${has ? '' : 'none'}"><div class="k">${icon(k === 'system' ? 'globe' : k === 'company' ? 'building-2' : 'hospital')} ${label}<span class="grow"></span>${win === k ? '<span class="badge b-ok">In effect</span>' : ''}</div>
+        <div class="v">${has ? esc(fmtVal(r, v ? v.value : fallbackVal)) : allowed ? 'No own value' : 'Not allowed here'}</div>
+        <div class="p">${esc(sub)}${v ? ' · ' + esc(period(v)) + ' · version ' + v.version : has ? ' · default, no end date' : ''}</div></div>`;
+    };
+    const arr = `<div class="arr">${icon('chevron-right')}</div>`;
+    return `<div class="ladder ${sc.kind === 'branch' ? '' : 'two'}">${rung('system', 'System', 'All companies', sys, true, sys ? undefined : r.sysDefault)}${arr}${rung('company', 'Company', L.cName(sc.companyId), co, r.allow.includes('company'))}${sc.kind === 'branch' ? arr + rung('branch', 'Branch', L.bName(sc.id), br, r.allow.includes('branch')) : ''}</div>`;
+  }
+  /* Lifecycle of a version: Draft, Pending approval (when maker-checker is on), Scheduled, Active, then Superseded or Inactive. */
+  function lifecycle(v) {
+    const shown = shownStatus(v);
+    const flow = ['Draft'].concat(v.status === 'Pending approval' || v.approver ? ['Pending approval'] : []).concat(['Scheduled', 'Active', shown === 'Inactive' ? 'Inactive' : 'Superseded']);
+    const idx = flow.indexOf(shown);
+    return `<div class="steps" aria-label="Version lifecycle">${flow.map((x, i) => `<span class="st ${i < idx ? 'done' : i === idx ? 'now' : ''}">${icon(i < idx ? 'circle-check' : i === idx ? 'circle-dot' : 'circle')} ${x}</span>`).join('')}</div>`;
+  }
 
   function openRule(r) {
     const sc = scope(); const e = resolve(r, sc.kind, sc.id);
     const vers = db.ruleVersions.filter(v => v.key === r.key && visible(v)).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
     const canNew = canAdd && (r.allow.some(a => a === 'company' || a === 'branch') || (UI.can('admin.org.company', 'admin') && SC.add.all));
-    drawer({ title: r.name, sub: `<span class="mono">${esc(r.key)}</span> · owner ${esc(r.owner)} · applies at ${esc(r.appliesAt)}`, wide: true,
-      body: `<p class="muted" style="margin-top:0">${esc(r.desc)}</p>
-      <div class="grid g4" style="margin-bottom:16px">
-        <div class="card card-pad"><div class="small muted">System default</div><b class="big">${esc(fmtVal(r, r.sysDefault))}</b></div>
-        <div class="card card-pad"><div class="small muted">Inherited ${sc.kind === 'branch' ? 'from company or system' : 'from system'}</div><b class="big">${esc(fmtVal(r, e.inherited.value))}</b> <span class="inherit ${srcCls(e.inherited.source)}">${e.inherited.source}</span><span class="eff-period">${e.inherited.version ? esc(period(e.inherited.version)) : 'System default'}</span></div>
-        <div class="card card-pad"><div class="small muted">Effective in ${esc(sc.kind === 'branch' ? L.bName(sc.id) : L.cName(sc.id))}</div><b class="big">${esc(fmtVal(r, e.value))}</b> <span class="inherit ${srcCls(e.source)}">${e.source}</span><span class="eff-period">${e.version ? esc(period(e.version)) + ' · v' + e.version.version : 'System default, no end date'}</span></div>
-        <div class="card card-pad"><div class="small muted">Allowed values</div><b>${r.type === 'number' ? `${r.min} to ${r.max} ${esc(r.unit)}` : r.type === 'boolean' ? 'On or off' : esc((r.options || []).join(', '))}</b>${r.minimum ? '<div class="small muted">Mandatory system minimum: cannot be turned off below system scope.</div>' : ''}</div></div>
-      <div class="card"><div class="card-head"><h3>Versions</h3><span class="req-ref">RUL-03 · RUL-04 · RUL-05</span><div class="actions"><button class="btn sm" id="cmp" disabled>${icon('git-compare')} Compare selected</button></div></div><div class="table-wrap"><table class="tbl vers-tbl"><thead><tr><th></th><th>Ver.</th><th>Scope</th><th>Value</th><th>Effective period</th><th>Status</th><th>Replaces</th><th>Reason · by · approver</th><th></th></tr></thead><tbody>
-        ${vers.map(v => { const shown = shownStatus(v); const prior = db.ruleVersions.find(x => x.id === v.priorVersionId);
+    const where = sc.kind === 'branch' ? L.bName(sc.id) : L.cName(sc.id);
+    const latest = vers.find(v => shownStatus(v) !== 'Superseded') || vers[0];
+    drawer({ title: r.name, sub: `Entity rule · owner ${esc(r.owner)} · applies at ${esc(r.appliesAt)}`, wide: true,
+      body: `<div class="dhead"><span class="rtile ${ruleTile(r)}">${icon(ruleIcon(r))}</span><div class="dh-t"><b>${esc(fmtVal(r, e.value))} <span class="inherit ${srcCls(e.source)}">${e.source}</span></b><div class="row"><span class="small muted">Effective in ${esc(where)}</span>${r.security ? '<span class="tag">Security</span>' : ''}<span class="mono muted">${esc(r.key)}</span></div></div>
+        <div class="dh-acts"><button class="btn ghost" id="hist">${icon('history')} History</button>${canNew ? `<button class="btn primary" id="nv">${icon('plus')} New version</button>` : ''}</div></div>
+      <p class="muted" style="margin:0 0 14px">${esc(r.desc)}</p>
+      ${canNew ? '' : '<div class="callout" style="margin-bottom:14px">' + icon('lock') + '<span>You cannot add versions of this rule in your scope.</span></div>'}
+      <div class="psec"><div class="psec-h">Inheritance in ${esc(where)}</div>${ladder(r, sc)}
+        <dl class="kv2" style="margin-top:14px"><div><dt>Allowed values</dt><dd>${esc(allowedTxt(r))}</dd></div><div><dt>System default</dt><dd>${esc(fmtVal(r, r.sysDefault))}</dd></div><div><dt>Overrides allowed at</dt><dd>${r.allow.length ? r.allow.map(a => a[0].toUpperCase() + a.slice(1)).join(', ') : 'System only'}</dd></div>
+        ${r.minimum ? '<div><dt>Security minimum</dt><dd>Cannot be turned off below system level</dd></div>' : ''}</dl></div>
+      <div class="psec"><div class="psec-h">Versions <span class="tag">${vers.length}</span><span class="grow"></span><button class="btn sm" id="cmp" disabled title="Select two versions to compare">${icon('git-compare')} Compare</button></div>
+        ${latest ? `<div style="margin-bottom:14px"><div class="small muted" style="margin-bottom:6px">Latest change: version ${latest.version}, ${esc(scopeName(latest))}</div>${lifecycle(latest)}</div>` : ''}
+        ${vers.length ? `<div class="timeline vlist">${vers.map(v => { const shown = shownStatus(v); const prior = db.ruleVersions.find(x => x.id === v.priorVersionId);
           const canAct = (sc2, act) => can(OPT, act) && inScope(sc2, v.scope, v.scopeId);
-          return `<tr><td><input type="checkbox" data-cv="${v.id}" aria-label="Select v${v.version} for comparison"></td><td class="mono">v${v.version}</td><td>${esc(scopeName(v))}<br><span class="small muted">${v.scope}</span></td><td><b>${esc(fmtVal(r, v.value))}</b></td><td class="small">${esc(period(v))}${v.status === 'Scheduled' && shown === 'Active' ? '<br><span class="muted">Started on schedule</span>' : ''}</td><td>${badge(shown)}</td><td class="small">${prior ? esc('v' + prior.version) : '<span class="muted">—</span>'}</td>
-          <td class="small">${esc(v.reason || '—')}<br><span class="muted">${esc(v.by || '')}${v.at ? ' · ' + esc(fmtWhen(v.at)) : ''}${v.approver ? ' · approved by ' + esc(v.approver) : ''}${v.endReason ? '<br>Ended: ' + esc(v.endReason) : ''}</span></td>
-          <td class="actions">${v.status === 'Pending approval' && canAct(SC.approve, 'approve') ? `<button class="btn sm" data-ap="${v.id}">Review</button>` : ''}${v.status === 'Draft' && canAct(SC.add, 'add') ? `<button class="btn sm" data-dr="${v.id}">${icon('pencil')} Continue</button>` : ''}${['Active', 'Scheduled', 'Draft'].includes(v.status) && shown !== 'Superseded' && canAct(SC.edit, 'edit') ? `<button class="btn sm danger" data-end="${v.id}" title="End this version (Inactive)">${icon('circle-stop')} End</button>` : ''}${['Superseded', 'Inactive'].includes(shown) && canAct(SC.add, 'add') ? `<button class="btn sm ghost" data-rs="${v.id}" title="Restore as a new version">${icon('undo-2')}</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No overrides. The system default applies everywhere.</td></tr>'}
-      </tbody></table></div></div>`,
-      foot: `<button class="btn ghost" id="hist">${icon('history')} History</button><span class="grow"></span>${canNew ? `<button class="btn primary" id="nv">${icon('plus')} New version</button>` : '<span class="muted small">You cannot add versions of this rule in your scope.</span>'}`,
+          const acts = `${v.status === 'Pending approval' && canAct(SC.approve, 'approve') ? `<button class="btn sm" data-ap="${v.id}">${icon('shield-check')} Review</button>` : ''}${v.status === 'Draft' && canAct(SC.add, 'add') ? `<button class="btn sm" data-dr="${v.id}">${icon('pencil')} Continue</button>` : ''}${['Active', 'Scheduled', 'Draft'].includes(v.status) && shown !== 'Superseded' && canAct(SC.edit, 'edit') ? `<button class="btn sm danger" data-end="${v.id}" title="End this version">${icon('circle-stop')} End</button>` : ''}${['Superseded', 'Inactive'].includes(shown) && canAct(SC.add, 'add') ? `<button class="btn sm ghost" data-rs="${v.id}" title="Restore as a new version">${icon('undo-2')} Restore</button>` : ''}`;
+          return `<div class="tl-item ${TL_TONE[shown] || ''}"><div class="vhead"><input type="checkbox" data-cv="${v.id}" aria-label="Select version ${v.version} to compare"><span class="vval">${esc(fmtVal(r, v.value))}</span>${badge(shown)}<span class="inherit ${srcCls(SRC[v.scope])}">${SRC[v.scope]} · ${esc(scopeName(v))}</span><span class="small muted">Version ${v.version}${prior ? ', replaces version ' + prior.version : ''}</span><span class="grow"></span><span class="vacts">${acts}</span></div>
+            <div class="meta" style="margin-top:4px">${esc(period(v))}${v.status === 'Scheduled' && shown === 'Active' ? ' · started on schedule' : ''}</div>
+            <div class="meta">${esc(v.reason || 'No reason given')} · ${esc(v.by || '')}${v.at ? ', ' + esc(fmtWhen(v.at)) : ''}${v.approver ? ' · approved by ' + esc(v.approver) : ''}${v.endReason ? ' · ended: ' + esc(v.endReason) : ''}</div></div>`; }).join('')}</div>`
+          : `<div class="empty" style="padding:24px">${icon('layers')}<b>No overrides</b><span>The system default applies everywhere.</span></div>`}</div>`,
       onMount: (el, close) => {
         $('#hist', el).addEventListener('click', () => historyDrawer(vers[0] ? vers[0].id : r.key, r.name));
         const nv = $('#nv', el); if (nv) nv.addEventListener('click', () => { close(); newVersion(r); });
         const picked = () => $$('[data-cv]:checked', el).map(c => db.ruleVersions.find(x => x.id === c.dataset.cv));
         $$('[data-cv]', el).forEach(c => c.addEventListener('change', () => { $('#cmp', el).disabled = picked().length !== 2; }));
         $('#cmp', el).addEventListener('click', () => compare(r, picked()));
-        $$('[data-rs]', el).forEach(b => b.addEventListener('click', () => { close(); const v = db.ruleVersions.find(x => x.id === b.dataset.rs); newVersion(r, { scope: v.scope, scopeId: v.scopeId, value: v.value, reason: `Restore value from v${v.version}` }); }));
+        $$('[data-rs]', el).forEach(b => b.addEventListener('click', () => { close(); const v = db.ruleVersions.find(x => x.id === b.dataset.rs); newVersion(r, { scope: v.scope, scopeId: v.scopeId, value: v.value, reason: `Restore value from version ${v.version}` }); }));
         $$('[data-dr]', el).forEach(b => b.addEventListener('click', () => { close(); const v = db.ruleVersions.find(x => x.id === b.dataset.dr); newVersion(r, { draft: v, scope: v.scope, scopeId: v.scopeId, value: v.value, from: v.from, to: v.to, reason: v.reason }); }));
         $$('[data-ap]', el).forEach(b => b.addEventListener('click', () => { close(); review(r, db.ruleVersions.find(x => x.id === b.dataset.ap)); }));
         $$('[data-end]', el).forEach(b => b.addEventListener('click', () => { close(); endVersion(r, db.ruleVersions.find(x => x.id === b.dataset.end)); }));
@@ -184,9 +234,9 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
   /* RUL-04: compare two versions side by side. */
   function compare(r, pair) {
     const [a, b] = pair.sort((x, y) => (x.at || '').localeCompare(y.at || ''));
-    const prior = v => { const p = db.ruleVersions.find(x => x.id === v.priorVersionId); return p ? 'v' + p.version : '—'; };
-    const rows = [['Version', v => 'v' + v.version], ['Scope', v => scopeName(v) + ' (' + v.scope + ')'], ['Value', v => fmtVal(r, v.value)], ['Effective period', period], ['Status', shownStatus], ['Replaces', prior], ['Reason', v => v.reason || '—'], ['Created by', v => (v.by || '—') + (v.at ? ' · ' + fmtWhen(v.at) : '')], ['Approver', v => v.approver || '—']];
-    drawer({ title: 'Compare versions · ' + r.name, sub: `${esc(verLabel(a))} and ${esc(verLabel(b))}`, narrow: false,
+    const prior = v => { const p = db.ruleVersions.find(x => x.id === v.priorVersionId); return p ? 'Version ' + p.version : '—'; };
+    const rows = [['Version', v => 'Version ' + v.version], ['Scope', v => scopeName(v) + ' (' + SRC[v.scope] + ')'], ['Value', v => fmtVal(r, v.value)], ['Effective period', period], ['Status', shownStatus], ['Replaces', prior], ['Reason', v => v.reason || '—'], ['Created by', v => (v.by || '—') + (v.at ? ' · ' + fmtWhen(v.at) : '')], ['Approver', v => v.approver || '—']];
+    drawer({ title: 'Compare versions', sub: `${esc(r.name)}: ${esc(verLabel(a))} and ${esc(verLabel(b))}`,
       body: `<div class="diff"><div class="h">Item</div><div class="h">${esc(verLabel(a))}</div><div class="h">${esc(verLabel(b))}</div>${rows.map(([l, f]) => { const x = String(f(a)), y = String(f(b)); return `<div>${l}</div><div class="${x !== y ? 'old' : ''}">${esc(x)}</div><div class="${x !== y ? 'new' : ''}">${esc(y)}</div>`; }).join('')}</div>`,
       foot: `<span class="grow"></span><button class="btn" data-close>Close</button>` });
   }
@@ -195,16 +245,16 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
     if (!UI.guard(OPT, 'edit', 'ending a rule version')) return;
     if (!inScope(UI.scopeFor(OPT, 'edit'), v.scope, v.scopeId)) { toast('This version is outside your organizational scope.', 'err'); return; }
     const live = inForce(v);
-    confirm({ title: `End ${r.name} v${v.version}?`, tone: 'danger', confirm: 'End version', reason: true,
+    confirm({ title: `End ${r.name}, version ${v.version}?`, tone: 'danger', confirm: 'End version', reason: true,
       body: `${esc(scopeName(v))}: ${esc(fmtVal(r, v.value))}, ${esc(period(v))}. The version becomes Inactive and stays in the history.`,
-      impact: [live ? `The value stops applying on the next protected request. ${esc(scopeName(v))} falls back to the inherited value.` : 'The version never takes effect.', `Applies: ${esc(r.appliesAt)} after commit.`],
+      impact: [live ? `The value stops applying on the next request. ${esc(scopeName(v))} falls back to the inherited value.` : 'The version never takes effect.', `Applies at ${esc(r.appliesAt)} after saving.`],
       onConfirm: function apply(reason) {
         if (!UI.guard(OPT, 'edit', 'ending a rule version')) return;
         if (UI.simulatedFailure()) { UI.failure('The version was not ended.', () => apply(reason)); return; }
         const rec = db.ruleVersions.find(x => x.id === v.id); const before = shownStatus(rec);
         rec.status = 'Inactive'; rec.endReason = reason; rec.endedBy = me().displayName; rec.endedAt = nowStamp();
         save(); audit('Rule version ended', 'Entity rule', { id: rec.id, label: `${r.key} (${scopeName(rec)})` }, [['Status', before, 'Inactive']], { reason });
-        toast(`${r.name}: v${rec.version} ended`); draw();
+        toast(`${r.name}: version ${rec.version} ended`); draw();
       } });
   }
 
@@ -221,19 +271,29 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
     const valField = r.type === 'number' ? field({ id: 'fVal', label: `Value (${r.unit})`, type: 'number', req: true, value: pre.value != null ? pre.value : '', attrs: `min="${r.min}" max="${r.max}"`, hint: `Allowed ${r.min} to ${r.max}.` })
       : r.type === 'boolean' ? field({ id: 'fVal', label: 'Value', type: 'select', req: true, value: String(pre.value != null ? pre.value : r.sysDefault), options: [['true', 'On'], ['false', 'Off']], placeholder: false })
       : field({ id: 'fVal', label: 'Value', type: 'select', req: true, value: pre.value || '', options: r.options.map(o => [o, o]) });
-    drawer({ title: (pre.draft ? `Draft v${pre.draft.version} · ` : 'New version · ') + r.name, sub: 'A change never edits the old value. It creates a new version and keeps the history.',
-      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="form-grid">
+    drawer({ title: pre.draft ? `Continue draft version ${pre.draft.version}` : 'New version', sub: `${esc(r.name)} · a change never edits the old value. It adds a new version and keeps the history.`, wide: true,
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div>
+        <div class="steps" style="margin-bottom:16px"><span class="st now">${icon('circle-dot')} Details</span><span class="st">${icon('circle')} Preview</span><span class="st">${icon('circle')} Save</span></div>
+        <div class="form-grid c2">
+        <div class="section-t">Where it applies</div>
         ${field({ id: 'fScope', label: 'Scope', type: 'select', req: true, value: defScope, options: scopes, full: true, disabled: !!pre.draft })}
+        <div class="full" id="curBox"></div>
+        <div class="section-t">New value</div>
         ${valField}<div></div>
+        <div class="section-t">Effective period</div>
         ${field({ id: 'fFrom', label: 'Effective from', type: 'date', req: true, value: pre.from || UI.today(), hint: 'Starts at midnight in the scope timezone.' })}
-        ${field({ id: 'fTo', label: 'Effective to', type: 'date', value: pre.to || '', hint: 'Leave blank for open-ended. Must be after effective from.' })}
+        ${field({ id: 'fTo', label: 'Effective to', type: 'date', value: pre.to || '', hint: 'Leave blank for open-ended. Must be after the start date.' })}
+        <div class="section-t">Reason</div>
         ${field({ id: 'fReason', label: 'Reason for change', type: 'textarea', req: true, value: pre.reason || '', full: true })}
         <div class="full" id="apprBox"></div></div>`,
-      foot: `<span class="grow req-ref">RUL-02 · RUL-03 · RUL-04</span><button class="btn" data-close>Cancel</button><button class="btn" id="dr">${icon('save')} Save as draft</button><button class="btn primary" id="pv">Preview change</button>`,
+      foot: `<span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn" id="dr">${icon('save')} Save as draft</button><button class="btn primary" id="pv">Preview change</button>`,
       onClose: () => UI.clearDirty(),
       onMount: (el, close) => {
         const target = () => { const [sk, sid] = $('#fScope', el).value.split(':'); return { sk, sid: sid || null }; };
-        const showAppr = () => { const t = target(); $('#apprBox', el).innerHTML = approvalFor(r, t.sk, t.sid) ? `<div class="banner warn">${icon('shield-check')}<span>Administrative change approval is on for this scope. The new version waits for an independent approver and has no effect until approved.</span></div>` : ''; };
+        const showAppr = () => { const t = target();
+          $('#apprBox', el).innerHTML = approvalFor(r, t.sk, t.sid) ? `<div class="callout warn">${icon('shield-check')}<span>Change approval is on for this scope. The new version waits for an independent approver and has no effect until approved.</span></div>` : '';
+          const cur = t.sk === 'system' ? (winner(r.key, 'system', null) || null) : null; const res = t.sk === 'system' ? { value: cur ? cur.value : r.sysDefault, source: 'System', version: cur } : resolve(r, t.sk, t.sid);
+          $('#curBox', el).innerHTML = `<div class="callout info">${icon('info')}<span>Current value here: <b>${esc(fmtVal(r, res.value))}</b> (${esc(res.source)}${res.version ? ', ' + esc(period(res.version)) : ', default'}). Allowed: ${esc(allowedTxt(r))}.</span></div>`; };
         $('#fScope', el).addEventListener('change', showAppr); showAppr();
         const pv = $('#pv', el), dr = $('#dr', el);
         const filled = () => $('#fVal', el).value !== '' && $('#fFrom', el).value && $('#fReason', el).value.trim();
@@ -255,9 +315,9 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
             /* RUL-03: no overlap with Active, Scheduled or pending versions of the same key and scope. */
             const others = at(r.key, sk, sid).filter(v => v.id !== (pre.draft && pre.draft.id) && ['Active', 'Scheduled', 'Pending approval'].includes(v.status) && shownStatus(v) !== 'Superseded');
             const overl = others.filter(v => (!to || v.from <= to) && (!v.to || v.to >= from));
-            const endable = overl.filter(v => (v.status === 'Active' || inForce(v)) && v.from < from && (!to ? true : true));
+            const endable = overl.filter(v => (v.status === 'Active' || inForce(v)) && v.from < from);
             const block = overl.filter(v => !endable.includes(v));
-            if (block.length) errs.fFrom = `Overlaps v${block[0].version} (${shownStatus(block[0])}, ${period(block[0])}). End or change that version first.`;
+            if (block.length) errs.fFrom = `Overlaps version ${block[0].version} (${shownStatus(block[0])}, ${period(block[0])}). End or change that version first.`;
             endPrior = endable;
           }
           return { errs, sk, sid, val, from, to, reason, endPrior };
@@ -271,7 +331,7 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
           Object.assign(d, { value: x.val, from: x.from, to: x.to, reason: x.reason, updatedAt: nowStamp(), updatedBy: me().displayName });
           if (!pre.draft) db.ruleVersions.push(d);
           save(); audit('Rule version saved as draft', 'Entity rule', { id: d.id, label: `${r.key} (${scopeName(d)})` }, [['Draft', before, fmtVal(r, d.value) + ', ' + period(d)]]);
-          UI.clearDirty(); close(); toast(`${r.name}: draft v${d.version} saved. Drafts have no effect.`); draw();
+          UI.clearDirty(); close(); toast(`${r.name}: draft version ${d.version} saved. Drafts have no effect.`); draw();
         }));
         pv.addEventListener('click', () => {
           if (!UI.guard(OPT, 'add', 'a rule change')) return;
@@ -282,15 +342,15 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
           const start = from > tzToday(scopeTz(sk, sid) || 'Asia/Kuwait');
           const affected = sk === 'system' ? 'All companies and branches without their own value' : sk === 'company' ? `${db.branches.filter(b => b.companyId === sid && !winner(r.key, 'branch', b.id)).length} inheriting branches of ${L.cName(sid)}` : L.bName(sid);
           const checks = [];
-          endPrior.forEach(v => checks.push(`Version v${v.version} (${fmtVal(r, v.value)}) will end on ${fmtDate(dayBefore(from))}.`));
-          if (!checks.length) checks.push('No overlapping version. All validation checks passed.');
+          endPrior.forEach(v => checks.push(`Version ${v.version} (${fmtVal(r, v.value)}) will end on ${fmtDate(dayBefore(from))}.`));
+          if (!checks.length) checks.push('No overlapping version. All checks passed.');
           confirm({ title: 'Confirm rule change', tone: 'primary', icon: 'sliders-horizontal', wide: true, confirm: approval ? 'Submit for approval' : start ? 'Schedule' : 'Activate',
             body: 'Check the change before it is saved.',
             extra: `<div class="diff" style="margin-top:14px"><div class="h">Item</div><div class="h">Current</div><div class="h">New</div>
               <div>Value</div><div class="old">${esc(fmtVal(r, cur.value))}</div><div class="new">${esc(fmtVal(r, val))}</div>
               <div>Source</div><div>${esc(cur.source)}</div><div class="new">${esc(SRC[sk])}</div>
               <div>Effective</div><div>${esc(cur.version ? period(cur.version) : 'System default, no end date')}</div><div class="new">${esc(fmtDate(from))}${to ? ' to ' + esc(fmtDate(to)) : ', open-ended'}</div></div>
-              <div class="impact"><b>Affected scope:</b> ${esc(affected)}<br><b>Applies:</b> ${esc(r.appliesAt)} after commit${start ? ', from ' + esc(fmtDate(from)) + ' at midnight ' + esc(scopeTz(sk, sid) || 'Asia/Kuwait') : ''}.<br><b>Validation:</b><ul>${checks.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`,
+              <div class="impact"><b>Affected:</b> ${esc(affected)}<br><b>Applies:</b> at ${esc(r.appliesAt)} after saving${start ? ', from ' + esc(fmtDate(from)) + ' at midnight ' + esc(scopeTz(sk, sid) || 'Asia/Kuwait') : ''}.<br><b>Checks:</b><ul>${checks.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`,
             onConfirm: function commit() {
               if (!UI.guard(OPT, 'add', 'a rule change')) return;
               if (!inScope(UI.scopeFor(OPT, 'add'), sk, sid)) { toast('This scope is outside your permissions. Nothing was changed.', 'err'); return; }
@@ -313,14 +373,14 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', c
   function endPriorNow(r, nv, ch) {
     (nv.endPrior || []).forEach(id => { const v = db.ruleVersions.find(x => x.id === id); if (!v) return;
       const old = period(v); v.to = dayBefore(nv.from); if (nv.from <= vToday(nv)) v.status = 'Superseded';
-      ch.push([`v${v.version} period`, old, period(v) + (v.status === 'Superseded' ? ' (superseded)' : '')]); });
+      ch.push([`Version ${v.version} period`, old, period(v) + (v.status === 'Superseded' ? ' (superseded)' : '')]); });
   }
 
   function review(r, v) {
     if (!UI.guard(OPT, 'approve', 'a rule change')) return;
     if (!inScope(UI.scopeFor(OPT, 'approve'), v.scope, v.scopeId)) { toast('This version is outside your organizational scope.', 'err'); return; }
-    if (v.by === me().displayName) { confirm({ title: 'You cannot approve your own change', body: 'An independent approver must review this version (no self-approval).', tone: 'warn', confirm: 'OK' }); return; }
-    confirm({ title: `Approve ${r.name} v${v.version}?`, tone: 'primary', icon: 'shield-check', confirm: 'Approve', body: `Requested by ${esc(v.by)}: ${esc(fmtVal(r, v.value))} for ${esc(scopeName(v))}, ${esc(period(v))}.<br>Reason: ${esc(v.reason)}`,
+    if (v.by === me().displayName) { confirm({ title: 'You cannot approve your own change', body: 'An independent approver must review this version.', tone: 'warn', confirm: 'OK' }); return; }
+    confirm({ title: `Approve ${r.name}, version ${v.version}?`, tone: 'primary', icon: 'shield-check', confirm: 'Approve', body: `Requested by ${esc(v.by)}: ${esc(fmtVal(r, v.value))} for ${esc(scopeName(v))}, ${esc(period(v))}.<br>Reason: ${esc(v.reason)}`,
       onConfirm: function apply() {
         if (!UI.guard(OPT, 'approve', 'a rule change')) return;
         if (UI.simulatedFailure()) { UI.failure('The approval was not saved.', apply); return; }
