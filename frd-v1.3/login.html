@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Tibbi Orbit</title>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+</head>
+<body>
+<div class="auth">
+  <section class="auth-art">
+    <span class="ring" style="width:520px;height:520px;right:-160px;top:-160px"></span>
+    <span class="ring" style="width:340px;height:340px;right:-70px;top:-70px"></span>
+    <div class="brand"><img src="assets/brand/app_icon.png" alt=""><div><b>Tibbi Orbit</b><span>Hospital Information System</span></div></div>
+    <div class="pitch">
+      <h1>One secure place for every hospital team.</h1>
+      <p>Sign in to open the modules you are authorized for, in the company, branch and department you work in.</p>
+      <div class="feat" id="f1"></div><div class="feat" id="f2"></div><div class="feat" id="f3"></div>
+    </div>
+  </section>
+
+  <section class="auth-form" style="position:relative">
+    <span class="auth-lang" id="authLang"></span>
+    <div class="auth-card" id="card"></div>
+  </section>
+</div>
+
+<script>
+document.getElementById('authLang').innerHTML = window.I18N ? I18N.switchHtml() : '';
+const { db, save, $, $$, icon, esc, toast, audit, setSession, contextsFor, effectiveRule, passwordRules, pwField, bindEyes, L } = UI;
+db.resetTokens = db.resetTokens || [];
+/* Brand logo and name from Administration > App Settings. */
+document.querySelectorAll('.auth-art .brand img').forEach(i => { i.src = UI.brandLogo(); });
+document.querySelectorAll('.auth-art .brand b').forEach(b => { b.textContent = UI.brandName(); });
+$('#f1').innerHTML = icon('shield-check') + 'Access checked on every action';
+$('#f2').innerHTML = icon('building-2') + 'Company, branch and department aware';
+$('#f3').innerHTML = icon('history') + 'Every change is audited';
+
+const Q = new URLSearchParams(location.search);
+const S = db.support;
+/* Support information (FRD 2): system name and helpdesk only. No account or patient information before sign-in. */
+const supportHtml = `<div class="support">${icon('circle-help')}<div><b style="color:var(--ink)">Need help signing in?</b><br>${esc(UI.brandName())} IT Helpdesk ${esc(S.phone)}<br><a href="mailto:${esc(S.email)}">${esc(S.email)}</a><br>${esc(S.hours)}</div></div>`;
+const notice = (() => {
+  if (Q.get('out')) return ['ok', 'circle-check', 'You have logged out. Your session has ended.'];
+  if (Q.get('idle')) return ['warn', 'clock', 'You were signed out after a period of inactivity.'];
+  if (Q.get('ended')) return ['warn', 'lock', 'Your session has ended. Please sign in again.'];
+  if (Q.get('reset')) return ['ok', 'circle-check', 'Your password has been changed. Sign in with the new password.'];
+  return null;
+})();
+let showDemo = Q.get('demo') === '1';
+const isTrue = v => v === true || v === 'true' || v === 'Yes' || v === 1;
+const randomToken = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); };
+const findUser = id => db.users.find(x => x.login === id || (x.email || '').toLowerCase() === id);
+
+let pending = null;   // user who passed the password step
+let forced = false;   // password change is forced (first login or administrator reset)
+
+function demoBox() {
+  if (!showDemo) return `<div style="margin-top:14px;text-align:center"><button type="button" class="link-btn small" id="showDemo" style="font-weight:600;color:var(--mute)">Prototype: show demo accounts</button></div>`;
+  const open = db.resetTokens.filter(t => !t.used && t.expiresAt > Date.now());
+  return `<div class="demo-box"><b>Prototype demo accounts</b> (password <code>Orbit@2026!</code>, MFA: any 6 digits):<br>
+      <button class="btn sm primary" data-d="demo">All modules (demo)</button><button class="btn sm" data-d="sara.mutairi">System admin</button><button class="btn sm" data-d="omar.haddad">Branch admin</button><button class="btn sm" data-d="layla.hussain">Auditor</button><button class="btn sm" data-d="khalid.rashidi">Doctor</button><button class="btn sm" data-d="maria.santos">Nurse (warehouse)</button>
+      <div style="margin-top:8px">Other account states: <button class="btn sm" data-d="fatima.kandari" data-p="Temp#4821">First login</button><button class="btn sm" data-d="bilal.qureshi">No access yet</button><button class="btn sm" data-d="reem.fadhli">Blocked</button><button class="btn sm" data-d="rajesh.kumar">Locked</button></div>
+      ${open.length ? `<div style="margin-top:8px">Open reset links: ${open.map(t => `<a class="btn sm" href="login.html?token=${esc(t.token)}">${esc((L.user(t.userId) || {}).login || '?')} · ${esc(t.by === 'Self' ? 'self-service' : 'by ' + t.by)}</a>`).join('')}</div>` : ''}</div>`;
+}
+
+function viewLogin() {
+  $('#card').innerHTML = `
+    <h2>Sign in</h2><p class="sub">Use your ${esc(UI.brandName())} staff account.</p>
+    ${(() => { const ms = UI.maintState('web'); return ms.status === 'active' ? `<div class="banner warn" style="margin-bottom:16px">${icon('construction')}<span><b>Under maintenance until ${esc(UI.fmtLocal(ms.m.to))}.</b> ${esc(ms.m.msgEn)} Only administrators can sign in.</span></div>` : ms.status === 'scheduled' ? `<div class="banner info" style="margin-bottom:16px">${icon('calendar-clock')}<span>Planned maintenance from ${esc(UI.fmtLocal(ms.m.from))} to ${esc(UI.fmtLocal(ms.m.to))}.</span></div>` : ''; })()}
+    ${notice ? `<div class="banner ${notice[0]}" style="margin-bottom:16px" role="status">${icon(notice[1])}<span>${notice[2]}</span></div>` : ''}
+    <div class="banner err hidden" id="authErr" role="alert">${icon('circle-alert')}<span>The username or password is not correct, or the account cannot sign in right now. Please try again or contact the IT Helpdesk.</span></div>
+    <form class="stack" id="f" novalidate autocomplete="on" style="margin-top:14px">
+      <div class="field"><label for="uid">Username or email<span class="req">*</span></label><input class="input" id="uid" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+      ${pwField('pw', 'Password', 'current-password')}
+      <div class="row"><div class="grow"></div><button type="button" class="link-btn" id="forgot">Forgot password?</button></div>
+      <button class="btn primary" id="go" type="submit" disabled>Sign in</button>
+    </form>
+    ${supportHtml}
+    <div id="demoHost">${demoBox()}</div>`;
+  bindEyes($('#card'));
+  const uid = $('#uid'), pw = $('#pw'), go = $('#go');
+  const upd = () => { go.disabled = !(uid.value.trim() && pw.value); };
+  [uid, pw].forEach(i => i.addEventListener('input', upd));
+  const bindDemo = () => {
+    $$('[data-d]').forEach(b => b.addEventListener('click', () => { uid.value = b.dataset.d; pw.value = b.dataset.p || 'Orbit@2026!'; upd(); go.focus(); }));
+    const sd = $('#showDemo'); if (sd) sd.addEventListener('click', () => { showDemo = true; $('#demoHost').innerHTML = demoBox(); bindDemo(); });
+  };
+  bindDemo();
+  $('#forgot').addEventListener('click', viewForgot);
+  $('#f').addEventListener('submit', (e) => {
+    e.preventDefault(); if (go.disabled) return;
+    go.disabled = true; go.innerHTML = '<span class="spinner"></span> Signing in';   // prevent duplicate submit
+    setTimeout(() => attempt(uid.value.trim().toLowerCase(), pw.value), 650);
+  });
+  uid.focus();
+}
+
+function homeBranch(u) {
+  const a = db.assignments.find(x => x.userId === u.id && x.isDefault) || db.assignments.find(x => x.userId === u.id);
+  return a ? a.branchId : 'br_01';
+}
+
+function fail(u, why) {
+  audit('Login failure', 'Session', { id: u ? u.id : 'unknown', label: u ? u.login : 'unknown' }, [], { actor: u ? u.login : 'unknown', outcome: 'Failure', reason: why });
+  $('#authErr').classList.remove('hidden');
+  $('#pw').value = ''; $('#go').innerHTML = 'Sign in'; $('#go').disabled = true; $('#pw').focus();
+}
+
+/* An administrator-initiated reset that has not been completed forces a new password, like a first login. */
+const adminResetOpen = u => db.resetTokens.some(t => t.userId === u.id && !t.used && t.by && t.by !== 'Self');
+/* LOG-06: MFA when the account requires it, or when the Entity Rule requires it for privileged roles.
+ * The prototype walkthrough role (DEMO_ALL) is not a production role and is exempt. */
+function mfaRequired(u) {
+  if (u.mfa) return true;
+  if (!isTrue(effectiveRule('mfa_privileged', homeBranch(u)).value)) return false;
+  return db.assignments.some(a => a.userId === u.id && a.roleId !== 'ro_demo' && UI.assignmentUsable(a).ok && (L.role(a.roleId) || {}).privileged);
+}
+
+function attempt(id, pw) {
+  const u = findUser(id);
+  if (!u) return fail(null, 'Unknown identifier');
+  // Expire a temporary lock.
+  if (u.status === 'Locked' && u.lockedUntil && u.lockedUntil < UI.nowStamp()) { u.status = 'Active'; u.failed = 0; save(); }
+  if (u.blocked || ['Blocked', 'Inactive', 'Locked'].includes(u.status)) return fail(u, 'Account ' + String(u.status).toLowerCase());
+  // Account validity: Active From/To, expiry and HR separation (a pending activation may still sign in to set its password).
+  const uv = UI.userUsable(u.status === 'Pending activation' ? Object.assign({}, u, { status: 'Active' }) : u);
+  if (!uv.ok) return fail(u, uv.why);
+  if (pw !== u.demoPassword) {
+    u.failed = (u.failed || 0) + 1;
+    const limit = Number(effectiveRule('lockout_threshold', homeBranch(u)).value) || 5;
+    if (u.failed >= limit) {
+      const mins = Number(effectiveRule('lockout_duration', homeBranch(u)).value) || 15;
+      const d = new Date(Date.now() + mins * 60000); const p = n => String(n).padStart(2, '0');
+      u.status = 'Locked'; u.lockedUntil = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+      audit('Account locked', 'User', { id: u.id, label: u.login }, [['Status', 'Active', 'Locked']], { actor: 'System', reason: `${limit} consecutive failures` });
+    }
+    save();
+    return fail(u, 'Invalid credentials');
+  }
+  u.failed = 0; save();
+  pending = u;
+  forced = !!(u.firstLogin || adminResetOpen(u));
+  if (forced) return viewFirstChange();                 // LOG-02
+  afterPassword();
+}
+function afterPassword() { if (mfaRequired(pending)) return viewMfa(); finish(); }   // LOG-06
+
+function newPasswordForm(btnLabel) {
+  return `<div class="stack">${pwField('n1', 'New password', 'new-password')}<ul class="rules" id="rules"></ul>${pwField('n2', 'Confirm new password', 'new-password')}
+    <button class="btn primary" id="set" disabled>${btnLabel}</button></div>`;
+}
+function bindNewPassword(u, onSave) {
+  bindEyes($('#card'));
+  const n1 = $('#n1'), n2 = $('#n2'), b = $('#set');
+  const upd = () => {
+    const r = passwordRules(n1.value, u).concat([{ ok: !!n1.value && n1.value !== u.demoPassword, t: 'Different from your current password' }]);
+    $('#rules').innerHTML = r.map(x => `<li class="${x.ok ? 'ok' : ''}">${icon(x.ok ? 'circle-check' : 'minus')}${x.t}</li>`).join('');
+    const mm = n2.value && n2.value !== n1.value; const e = $('[data-err=n2]'); e.textContent = mm ? 'Passwords do not match.' : ''; e.classList.toggle('hidden', !mm);
+    b.disabled = !(r.every(x => x.ok) && n2.value === n1.value);
+  };
+  [n1, n2].forEach(i => i.addEventListener('input', upd)); upd();
+  b.addEventListener('click', () => { if (b.disabled) return; b.disabled = true; onSave(n1.value); });
+  n1.focus();
+}
+/* Close every open reset link of the user once the password has changed. */
+function closeTokens(u, how) {
+  db.resetTokens.filter(t => t.userId === u.id && !t.used).forEach(t => { t.used = true; t.usedAt = Date.now(); t.closedBy = how; });
+  const tr = (db.resetTrail || []).find(r => r.target === u.login && r.status === 'Pending');
+  if (tr) tr.status = 'Completed ' + UI.nowStamp().slice(11) + ', sessions revoked';
+}
+
+function viewFirstChange() {
+  const viaAdmin = !pending.firstLogin;
+  $('#card').innerHTML = `<div class="steps"><i class="on"></i><i class="on"></i><i></i></div>
+    <h2>Set a new password</h2><p class="sub">${viaAdmin ? `Your administrator reset your password, so choose a new one before you continue.` : `Welcome, ${esc(pending.displayName)}. You signed in with a temporary password, so choose your own now.`}</p>
+    ${newPasswordForm('Save and continue')}${supportHtml}`;
+  bindNewPassword(pending, (pw) => {
+    const was = pending.status;
+    pending.demoPassword = pw; pending.firstLogin = false; if (pending.status === 'Pending activation') pending.status = 'Active';
+    pending.sessionsRevokedAt = Date.now() - 1;   // other sessions end; the new session is issued after this
+    closeTokens(pending, 'Password changed at sign-in');
+    save();
+    audit(viaAdmin ? 'Password changed after administrator reset' : 'Initial password changed', 'User', { id: pending.id, label: pending.login },
+      [['Password', '', 'Changed']].concat(was !== pending.status ? [['Status', was, pending.status]] : []), { actor: pending.displayName });
+    afterPassword();
+  });
+}
+
+let mfaFails = 0;
+function viewMfa() {
+  $('#card').innerHTML = `<div class="steps"><i class="on"></i><i class="on"></i><i></i></div>
+    <h2>Verify it is you</h2><p class="sub">Your account needs a second step. Enter the 6-digit code from your authenticator app.</p>
+    <div class="stack"><div class="field"><label for="otp">Verification code<span class="req">*</span></label><input class="input mono" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="letter-spacing:.4em;font-size:18px;height:50px;text-align:center"></div>
+    <div class="err hidden" id="otpErr" role="alert">The code is not correct or has expired.</div>
+    <button class="btn primary" id="vf" disabled>Verify</button>
+    <button class="btn ghost" id="mfaBack">${icon('arrow-left')} Back to sign in</button>
+    <div class="hint">Prototype: any 6 digits work, except 000000.</div></div>${supportHtml}`;
+  const o = $('#otp'), b = $('#vf');
+  o.addEventListener('input', () => { o.value = o.value.replace(/\D/g, ''); b.disabled = o.value.length !== 6; });
+  o.addEventListener('keydown', e => { if (e.key === 'Enter' && !b.disabled) b.click(); });
+  $('#mfaBack').addEventListener('click', () => { pending = null; viewLogin(); });
+  b.addEventListener('click', () => {
+    if (o.value === '000000') {
+      mfaFails++;
+      // No code values are recorded.
+      audit('MFA challenge failed', 'Session', { id: pending.id, label: pending.login }, [], { actor: pending.login, outcome: 'Failure', reason: 'Incorrect or expired code (attempt ' + mfaFails + ')' });
+      if (mfaFails >= 5) { pending = null; mfaFails = 0; viewLogin(); $('#authErr').classList.remove('hidden'); return; }
+      $('#otpErr').classList.remove('hidden'); o.value = ''; b.disabled = true; o.focus(); return;
+    }
+    audit('MFA passed', 'Session', { id: pending.id, label: pending.login }, [], { actor: pending.displayName });
+    finish();
+  });
+  o.focus();
+}
+
+function finish() {
+  const u = pending;
+  const ctxs = contextsFor(u.id);
+  if (!ctxs.length) {                                   // LOG-04
+    audit('Login without access', 'Session', { id: u.id, label: u.login }, [], { actor: u.login, outcome: 'Denied', reason: 'No current access assignment' });
+    $('#card').innerHTML = `<div class="m-ico b-warn" style="width:56px;height:56px;border-radius:18px;display:grid;place-items:center;margin-bottom:16px">${icon('lock')}</div>
+      <h2>Access not set up yet</h2><p class="sub">Your account is valid, but you have no current access to any module. Your administrator needs to assign your company, branch, department and role. If your access starts on a later date, you can sign in from that date.</p>
+      <button class="btn primary" id="backIn">Back to sign in</button>${supportHtml}`;
+    $('#backIn').addEventListener('click', () => { location.href = 'login.html'; });
+    return;
+  }
+  u.lastLogin = UI.nowStamp(); save();
+  const def = ctxs.find(c => c.isDefault);
+  const auto = ctxs.length === 1 ? ctxs[0] : null;     // LOG-03 single context
+  setSession({ userId: u.id, ctx: auto ? strip(auto) : null, defaultCtx: def ? strip(def) : null, at: UI.nowStamp(), issuedAt: Date.now() });
+  audit('Login success', 'Session', { id: u.id, label: u.login }, [], { actor: u.displayName });
+  const rawNext = Q.get('next');
+  const next = rawNext && /^[a-z0-9_\-\/]+\.html(\?[^#]*)?$/i.test(rawNext) ? rawNext : null;   // same-site pages only
+  location.href = auto ? (next || 'home.html') : 'context.html' + (next ? '?next=' + encodeURIComponent(next) : '');
+}
+const strip = c => ({ companyId: c.companyId, branchId: c.branchId, deptId: c.deptId, clinicId: c.clinicId || null, warehouseId: c.warehouseId || null });
+
+/* LOG-08: self-service reset. Same response whether or not the account exists. */
+function viewForgot() {
+  const ttl = Number(effectiveRule('reset_token_ttl').value) || 15;
+  $('#card').innerHTML = `<button class="link-btn" id="back">${icon('arrow-left')} Back to sign in</button>
+    <h2 style="margin-top:14px">Reset your password</h2><p class="sub">Enter your username or work email. If an account matches, we send a single-use reset link to its verified recovery channel. The link works for ${ttl} minutes.</p>
+    <div class="stack" id="fs"><div class="field"><label for="fid">Username or email<span class="req">*</span></label><input class="input" id="fid" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+    <button class="btn primary" id="send" disabled>Send reset link</button></div>${supportHtml}`;
+  $('#back').addEventListener('click', viewLogin);
+  const f = $('#fid'), s = $('#send');
+  f.addEventListener('input', () => { s.disabled = !f.value.trim(); });
+  f.addEventListener('keydown', e => { if (e.key === 'Enter' && !s.disabled) s.click(); });
+  s.addEventListener('click', () => {
+    s.disabled = true;
+    const id = f.value.trim().toLowerCase();
+    const u = findUser(id);
+    const token = randomToken();   // a link is shown either way, so the page reveals nothing
+    if (u && u.authSource === 'Local' && !u.blocked && u.status !== 'Inactive') {
+      const now = Date.now(), channel = u.email ? 'Email' : 'SMS';
+      db.resetTokens.unshift({ id: UI.uid('rt'), token, userId: u.id, createdAt: now, expiresAt: now + ttl * 60000, used: false, channel, by: 'Self' });
+      db.resetTrail.unshift({ at: UI.nowStamp(), admin: 'Self-service', target: u.login, reason: 'Forgot password', delivery: channel + ' sent', status: 'Pending' });
+      save();
+      audit('Password reset initiated', 'User', { id: u.id, label: u.login }, [['Delivery', '', channel + ' sent']], { actor: 'Self-service', reason: 'Forgot password' });
+    }
+    $('#fs').innerHTML = `<div class="banner ok" role="status">${icon('mail')}<span>If an account matches what you entered, a reset link is on its way. Check your inbox and spam folder. The link expires in ${ttl} minutes and can be used once.</span></div>
+      <button class="btn primary" id="back2">Back to sign in</button>
+      <div class="demo-box" style="margin-top:4px"><b>Prototype only.</b> In production the link arrives by email or SMS. <a class="link-btn" id="openLink" href="login.html?token=${token}">Prototype: open the reset link</a></div>`;
+    $('#back').classList.add('hidden'); $('#back2').addEventListener('click', viewLogin);
+  });
+  f.focus();
+}
+
+/* LOG-02, LOG-08: reset link landing page (login.html?token=...). One generic message for expired, used or unknown links. */
+function viewToken(tok) {
+  const t = db.resetTokens.find(x => x.token === tok);
+  const u = t && L.user(t.userId);
+  const bad = !t ? 'Unknown link' : t.used ? 'Link already used' : t.expiresAt <= Date.now() ? 'Link expired' : (!u || u.blocked || u.status === 'Inactive' || u.authSource !== 'Local') ? 'Account cannot reset' : null;
+  history.replaceState(null, '', 'login.html');   // keep the token out of the address bar and history
+  if (bad) {
+    audit('Password reset link rejected', 'Session', { id: u ? u.id : 'unknown', label: u ? u.login : 'unknown' }, [], { actor: 'Anonymous', outcome: 'Failure', reason: bad });
+    $('#card').innerHTML = `<div class="m-ico b-warn" style="width:56px;height:56px;border-radius:18px;display:grid;place-items:center;margin-bottom:16px">${icon('link-2-off')}</div>
+      <h2>Link not valid</h2><p class="sub">This link is no longer valid. Request a new one.</p>
+      <div class="stack"><button class="btn primary" id="again">Request a new link</button><button class="btn ghost" id="toIn">${icon('arrow-left')} Back to sign in</button></div>${supportHtml}`;
+    $('#again').addEventListener('click', viewForgot); $('#toIn').addEventListener('click', viewLogin);
+    return;
+  }
+  const left = Math.max(1, Math.round((t.expiresAt - Date.now()) / 60000));
+  $('#card').innerHTML = `<div class="steps"><i class="on"></i><i class="on"></i><i></i></div>
+    <h2>Choose a new password</h2><p class="sub">Set a new password for your ${esc(UI.brandName())} account. This link can be used once and expires in about ${left} minute${left === 1 ? '' : 's'}. After the change, every open session of this account is signed out.</p>
+    ${newPasswordForm('Set new password')}${supportHtml}`;
+  bindNewPassword(u, (pw) => {
+    // Re-check at save time: the link may have expired or been used in another tab.
+    if (t.used || t.expiresAt <= Date.now()) { viewToken(tok); return; }
+    const was = u.status;
+    u.demoPassword = pw; u.firstLogin = false; u.failed = 0; if (u.status === 'Pending activation') u.status = 'Active';
+    u.sessionsRevokedAt = Date.now();
+    closeTokens(u, 'Reset link');
+    t.usedAt = Date.now(); t.closedBy = 'Completed';
+    save();
+    audit('Password reset completed', 'User', { id: u.id, label: u.login }, [['Password', '', 'Changed'], ['Sessions', '', 'Signed out']].concat(was !== u.status ? [['Status', was, u.status]] : []),
+      { actor: u.displayName, reason: (t.by === 'Self' ? 'Self-service' : 'Administrator reset by ' + t.by) + ' via ' + t.channel });
+    location.replace('login.html?reset=1');
+  });
+}
+
+if (Q.get('token')) viewToken(Q.get('token')); else viewLogin();
+</script>
+</body>
+</html>

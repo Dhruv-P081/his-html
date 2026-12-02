@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roles · Tibbi Orbit</title>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+</head>
+<body>
+<script>
+const { db, save, $, $$, icon, esc, page, can, table, drawer, field, showErrors, badge, L, toast, audit, me, uid, CODE_RE, normCode, historyDrawer, lastUpdated, confirm, session, permsFor } = UI;
+const OPT = 'admin.security.roles';
+const clone = x => JSON.parse(JSON.stringify(x));
+/* ADM-07 / ROL-09: scope comes from the assignment, never from Admin Access alone. */
+const viewScope = UI.scopeFor(OPT, 'view'), addScope = UI.scopeFor(OPT, 'add'), editScope = UI.scopeFor(OPT, 'edit');
+const canAdd = can(OPT, 'add'), canEdit = can(OPT, 'edit');
+const canAudit = can('admin.reports.audit', 'view') || can('admin.security.users', 'admin') || can('admin.org.company', 'admin');
+const roleVisible = r => r.scope === 'System' || viewScope.company(r.companyId);
+const roleEditable = r => canEdit && !r.protected && (r.scope === 'System' ? editScope.all : editScope.wholeCompany(r.companyId));
+/* ROL-03 grant authority (same rule as the role editor). */
+const mine = session() && session().ctx ? permsFor(session().userId, session().ctx) : {};
+const sysAuthority = UI.scopeFor(OPT, 'admin').all, grantAuthority = can(OPT, 'admin');
+const isPriv = (opt, act) => act === 'admin' || act === 'approve' || opt.indexOf('admin.security.') === 0;
+const mayGrant = (opt, act) => sysAuthority || ((mine[opt] || []).includes(act) && (!isPriv(opt, act) || grantAuthority));
+const permCount = r => Object.values(r.perms || {}).reduce((a, x) => a + x.length, 0);
+const usersOf = r => db.assignments.filter(a => a.roleId === r.id && a.status === 'Active');
+const pendingOf = r => UI.pendingFor(c => (c.ops || []).some(op => op.list === 'roles' && op.id === r.id));
+const coChoices = () => db.companies.filter(c => c.status === 'Active' && addScope.wholeCompany(c.id));
+if (page({ active: 'roles.html', opt: OPT, title: 'Role Master', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Roles']],
+  subtitle: 'A role is a reusable set of screen and action rights. It authorizes only through an access assignment. Role names alone confer no permissions.',
+  actions: canAdd && (addScope.all || coChoices().length) ? `<button class="btn" id="copy">${icon('copy')} Copy existing role</button><button class="btn primary" id="new">${icon('plus')} New role</button>` : '',
+  body: `${viewScope.all ? '' : `<div class="banner info" style="margin-bottom:14px">${icon('info')}<span>Showing System roles and the company roles of your scope (${esc(viewScope.label)}).</span></div>`}<div id="list"></div>` })) {
+  const tbl = table($('#list'), {
+    searchPlaceholder: 'Search code, name or owner', search: r => r.code + ' ' + r.name + ' ' + (r.owner || ''),
+    filters: [
+      { label: 'Scope', options: [['System', 'System'], ['Company', 'Company']], test: (r, v) => r.scope === v },
+      { label: 'Status', options: [['Active', 'Active'], ['Inactive', 'Inactive']], test: (r, v) => r.status === v },
+      { label: 'Kind', options: [['protected', 'Protected'], ['privileged', 'Privileged'], ['pending', 'Awaiting approval']], test: (r, v) => v === 'pending' ? pendingOf(r).length > 0 : !!r[v] }],
+    rows: () => db.roles.filter(roleVisible),
+    columns: [
+      { label: 'Role', render: r => `<div class="cell-main"><b>${esc(r.name)} ${r.protected ? `<span class="tag" title="System-protected">${icon('lock')} Protected</span>` : ''} ${r.privileged ? '<span class="tag">Privileged</span>' : ''}</b><span class="mono">${esc(r.code)}</span></div>`, sort: r => r.code },
+      { label: 'Ownership scope', render: r => (r.scope === 'System' ? '<span class="inherit inh-sys">System</span>' : `<span class="inherit inh-co">Company</span> <span class="small muted">${esc((L.company(r.companyId) || {}).code || '')}</span>`) + `<div class="small muted" style="margin-top:3px">Reach: ${esc(UI.adminLevel(r))}</div>`, sort: r => r.scope },
+      { label: 'Business owner', render: r => esc(r.owner || '—') },
+      { label: 'Rights', render: r => `<b>${Object.keys(r.perms || {}).length}</b> screens · ${permCount(r)} actions${pendingOf(r).length ? `<div style="margin-top:4px"><span class="badge b-info">${icon('clock')} ${esc(pendingOf(r)[0].no)} awaiting approval</span></div>` : ''}` },
+      { label: 'Assigned', render: r => { const a = usersOf(r), n = new Set(a.map(x => x.userId)).size; return `<b>${n}</b> user${n === 1 ? '' : 's'} <span class="small muted">(${a.length} assignment${a.length === 1 ? '' : 's'})</span>`; } },
+      { label: 'Status', render: r => badge(r.status), sort: r => r.status },
+      { label: 'Last updated', render: r => `<span class="small muted">${esc(r.updatedBy || '')}<br>${UI.fmtWhen(r.updatedAt)}</span>`, sort: r => r.updatedAt },
+      { label: '', cls: 'actions', render: r => `${canAudit ? `<button class="btn sm ghost" data-h="${r.id}" title="History" aria-label="History of ${esc(r.code)}">${icon('history')}</button>` : ''}${roleEditable(r) ? `<button class="btn sm ghost ${r.status === 'Active' ? 'danger' : ''}" data-t="${r.id}" title="${r.status === 'Active' ? 'Deactivate' : 'Activate'}" aria-label="${r.status === 'Active' ? 'Deactivate' : 'Activate'} ${esc(r.code)}">${icon(r.status === 'Active' ? 'ban' : 'circle-check')}</button>` : ''}` },
+    ],
+    onRow: r => location.href = 'role-editor.html?id=' + r.id,
+    afterDraw: tb => {
+      $$('[data-h]', tb).forEach(b => b.addEventListener('click', () => { const r = L.role(b.dataset.h); historyDrawer(r.id, r.code); }));
+      $$('[data-t]', tb).forEach(b => b.addEventListener('click', () => toggle(b.dataset.t)));
+    },
+  });
+
+  /* ROL-05 / ROL-06: deactivate keeps grants; reactivation needs a review. Never remove the last usable privileged administrator. */
+  function toggle(id) {
+    const r = L.role(id); const a = usersOf(r); const v0 = r.version || 1;
+    const go = (reason, act) => {
+      if (!UI.guard(OPT, 'edit', 'role status')) return;
+      if (!roleEditable(L.role(id))) { toast('This role is outside your administrative scope.', 'err'); return; }
+      const stale = UI.staleCheck('roles', id, v0); if (stale) { toast(stale, 'err'); return; }
+      if (!act && !UI.keepsAdmin(d => { d.roles.find(x => x.id === id).status = 'Inactive'; })) { toast(UI.LAST_ADMIN_MSG, 'err'); return; }
+      if (UI.simulatedFailure()) { UI.failure('The role status was not changed.', () => go(reason, act)); return; }
+      const rr = L.role(id); const before = rr.status;
+      rr.status = act ? 'Active' : 'Inactive';
+      if (act) { delete rr.deactivationReason; delete rr.deactivatedAt; } else { rr.deactivationReason = reason; rr.deactivatedAt = UI.today(); }
+      UI.stampEdit(rr); save();
+      audit(act ? 'Role reactivated' : 'Role deactivated', 'Role', { id: rr.id, label: rr.code }, [['Status', before, rr.status]], { reason });
+      toast(`Role ${rr.code} ${act ? 'activated' : 'deactivated'}`); tbl.redraw();
+    };
+    if (r.status !== 'Active') {
+      confirm({ title: `Reactivate ${r.code}?`, tone: 'primary', confirm: 'Review and activate', body: 'Reactivation requires a review of current permissions and unexpired assignments.', impact: [`${Object.keys(r.perms || {}).length} screens, ${permCount(r)} actions`, `${a.filter(x => !x.to || x.to >= UI.today()).length} unexpired assignments will authorize again`], reason: true, onConfirm: (reason) => go(reason, true) });
+      return;
+    }
+    confirm({ title: `Deactivate ${r.code}?`, body: 'The role stays in history but cannot be newly assigned. Existing assignments stop authorizing on the next request.', impact: [`${new Set(a.map(x => x.userId)).size} user(s) lose these rights on their next request`, `${a.length} assignment(s) stay in history but stop authorizing`, 'Historical grants are not deleted'], reason: true, confirm: 'Deactivate', onConfirm: (reason) => go(reason, false) });
+  }
+
+  function create(src) {
+    const copying = src !== undefined;
+    const sources = db.roles.filter(r => r.status === 'Active' && !r.protected && roleVisible(r));
+    const scopeOpts = (addScope.all ? [['System', 'System (reusable across companies)']] : []).concat(coChoices().length ? [['Company', 'Company']] : []);
+    drawer({ title: copying ? 'Copy existing role' : 'New role', sub: copying ? 'Copies the permission tree and actions only. User assignments are never copied and the source role is not changed.' : 'A new role starts with no permissions.', wide: copying,
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="form-grid">
+        ${copying ? `<div class="field full"><label for="fSrc">Source role<span class="req">*</span></label><select class="input" id="fSrc"><option value="">Select a permitted role</option>${sources.map(r => `<option value="${r.id}" ${src && src.id === r.id ? 'selected' : ''}>${esc(r.code)} · ${esc(r.name)}</option>`).join('')}</select><div class="err hidden" data-err="fSrc"></div></div><div class="full" id="preview"></div>` : ''}
+        ${field({ id: 'fCode', label: 'Role code', req: true, max: 30, hint: 'Unique within its ownership scope.' })}
+        ${field({ id: 'fName', label: 'Role name', req: true, max: 150 })}
+        ${field({ id: 'fScope', label: 'Ownership scope', type: 'select', req: true, value: scopeOpts.some(o => o[0] === 'Company') ? 'Company' : 'System', options: scopeOpts, placeholder: false, hint: addScope.all ? '' : 'Only System-level administrators can create System roles.' })}
+        ${field({ id: 'fCo', label: 'Owning company', type: 'select', req: true, value: coChoices().some(c => c.id === UI.session().ctx.companyId) ? UI.session().ctx.companyId : '', options: coChoices().map(c => [c.id, c.code + ' · ' + c.name]) })}
+        ${field({ id: 'fOwner', label: 'Business owner', max: 150 })}
+        ${field({ id: 'fDesc', label: 'Description', type: 'textarea', full: true, max: 1000 })}
+        <div class="full banner info">${icon('info')}<span>The new role is created <b>inactive</b> with standard (non-privileged) settings. Review its permissions in the role editor, then activate it.</span></div></div>`,
+      foot: `<span class="grow req-ref">ROL-01 · ROL-02 · ROL-03 · ROL-10</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv" disabled>${copying ? 'Create copy' : 'Create role'}</button>`,
+      onMount: (el, close) => {
+        const sc = $('#fScope', el); const togCo = () => $('#fCo', el).closest('.field').classList.toggle('hidden', sc.value !== 'Company'); sc.addEventListener('change', togCo); togCo();
+        const srcSel = $('#fSrc', el); let kept = {}, dropped = [];
+        const prev = () => { const r = srcSel && L.role(srcSel.value); kept = {}; dropped = [];
+          if (r) Object.entries(r.perms || {}).forEach(([o, acts]) => { const ok = acts.filter(k => mayGrant(o, k)); acts.filter(k => !mayGrant(o, k)).forEach(k => dropped.push([o, k])); if (ok.length) kept[o] = ok; });
+          if (!srcSel) return;
+          $('#preview', el).innerHTML = r ? `<div class="card card-pad"><b>Preview: ${Object.keys(kept).length} screens, ${Object.values(kept).reduce((a, x) => a + x.length, 0)} actions will be copied</b><div class="list-rows" style="margin-top:8px;max-height:220px;overflow:auto">${Object.entries(kept).map(([o, a]) => `<div><span class="grow">${esc((UI.optionById(o) || {}).name || o)}</span><span class="chips">${a.map(x => `<span class="chip">${esc(db.ACTIONS[x])}</span>`).join('')}</span></div>`).join('')}</div>
+            ${dropped.length ? `<div class="banner warn" style="margin-top:10px">${icon('triangle-alert')}<span><b>${dropped.length} right${dropped.length === 1 ? '' : 's'} beyond your grant authority will not be copied:</b> ${dropped.map(([o, k]) => esc(((UI.optionById(o) || {}).name || o) + ' · ' + db.ACTIONS[k])).join(', ')}</span></div>` : ''}
+            <div class="small muted" style="margin-top:8px">${usersOf(r).length} user assignments of the source will NOT be copied. Catalogue screens the source does not cover stay uncovered.</div></div>` : '';
+          if (r && !$('#fName', el).value) $('#fName', el).value = r.name + ' (copy)'; upd(); };
+        const upd = () => { $('#sv', el).disabled = !$('#fCode', el).value.trim() || !$('#fName', el).value.trim() || (sc.value === 'Company' && !$('#fCo', el).value) || (srcSel && !srcSel.value); };
+        el.addEventListener('input', upd); el.addEventListener('change', upd);
+        if (srcSel) { srcSel.addEventListener('change', prev); prev(); } upd();
+        const doCreate = () => {
+          if (!UI.guard(OPT, 'add', 'role')) return;
+          const errs = {}; const code = normCode($('#fCode', el).value); const scope = sc.value; const coId = scope === 'Company' ? $('#fCo', el).value : null;
+          if (srcSel && !srcSel.value) errs.fSrc = 'Select the source role.';
+          if (!code) errs.fCode = 'Role code is required.'; else if (!CODE_RE.test(code)) errs.fCode = 'Use up to 30 letters, digits, hyphens or underscores.';
+          else if (db.roles.some(r => normCode(r.code) === code && r.scope === scope && (scope === 'System' || r.companyId === coId))) errs.fCode = `Role code ${code} already exists in this scope.`;
+          if (!$('#fName', el).value.trim()) errs.fName = 'Role name is required.';
+          if (scope === 'System' && !addScope.all) errs.fScope = 'Only System-level administrators can create System roles.';
+          if (scope === 'Company' && (!coId || !addScope.wholeCompany(coId))) errs.fCo = 'Select a company within your administrative scope.';
+          if (!showErrors(el, errs)) return;
+          if (UI.simulatedFailure()) { UI.failure('The role was not created.', doCreate); return; }
+          const from = srcSel ? L.role(srcSel.value) : null;
+          const r = UI.stampNew({ id: uid('ro'), code, name: $('#fName', el).value.trim(), scope, companyId: coId, adminLevel: 'Branch', status: 'Inactive', protected: false, privileged: false, owner: $('#fOwner', el).value.trim(), description: $('#fDesc', el).value.trim(), perms: from ? clone(kept) : {} });
+          db.roles.push(r); save();
+          audit(from ? 'Role copied' : 'Role created', 'Role', { id: r.id, label: r.code }, [['Source', '', from ? from.code : '(blank)'], ['Name', '', r.name], ['Ownership scope', '', scope + (coId ? ' · ' + (L.company(coId) || {}).code : '')], ['Status', '', 'Inactive']].concat(from ? [['Copied rights', '', permCount(r) + ' actions on ' + Object.keys(r.perms).length + ' screens'], ['Not copied (beyond authority)', '', String(dropped.length)]] : []));
+          UI.clearDirty(); close(); toast(`Role ${r.code} created as inactive. Review its permissions.`); location.href = 'role-editor.html?id=' + r.id;
+        };
+        $('#sv', el).addEventListener('click', doCreate);
+      } });
+  }
+  const n = $('#new'); if (n) n.addEventListener('click', () => create());
+  const c = $('#copy'); if (c) c.addEventListener('click', () => create(null));
+}
+</script>
+</body>
+</html>

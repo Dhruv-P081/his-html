@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entity Rules · Tibbi Orbit</title>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+</head>
+<body>
+<script>
+const { db, save, $, $$, icon, esc, page, can, drawer, field, showErrors, badge, L, toast, audit, me, nowStamp, uid, fmtDate, fmtWhen, confirm, historyDrawer } = UI;
+const OPT = 'admin.org.rules';
+const SC = { view: UI.scopeFor(OPT, 'view'), add: UI.scopeFor(OPT, 'add'), edit: UI.scopeFor(OPT, 'edit'), approve: UI.scopeFor(OPT, 'approve') };
+const canAdd = can(OPT, 'add'), canEnd = can(OPT, 'edit'), canApprove = can(OPT, 'approve');
+if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity Rule Screen', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Entity Rules']],
+  subtitle: 'Approved administrative settings from a controlled catalog. Branch value wins over company value, which wins over the system default.',
+  body: `<style>
+    .eff-period { display: block; font-size: 11.5px; color: var(--mute); margin-top: 2px; }
+    .vers-tbl td { vertical-align: top; }
+    .vers-tbl input[type=checkbox] { width: 16px; height: 16px; }
+    .card-pad .big { font-size: 20px; }
+    .preview-tbl td, .preview-tbl th { font-size: 12.5px; }
+  </style>
+  <div class="card card-pad" style="margin-bottom:16px"><div class="row wrap"><div class="field" style="min-width:320px"><label for="scope">Show effective values for</label><select class="input" id="scope"></select></div>
+    <div class="legend" style="margin-inline-start:auto"><span><span class="inherit inh-sys">System</span> default</span><span><span class="inherit inh-co">Company</span> override</span><span><span class="inherit inh-br">Branch</span> override</span><span class="tag" title="Organizational scope of your permissions">${icon('shield-check')} ${esc(SC.view.label)}</span></div></div></div>
+    <div id="pendingBox"></div><div class="card" id="rulesCard"></div>` })) {
+
+  const scopeSel = $('#scope');
+  const visCos = db.companies.filter(c => SC.view.company(c.id));
+  scopeSel.innerHTML = visCos.map(c => `<optgroup label="${esc(c.code)} · ${esc(c.name)}${c.status !== 'Active' ? ' (inactive)' : ''}">${SC.view.wholeCompany(c.id) ? `<option value="co:${c.id}">${esc(c.name)} (company level)</option>` : ''}${db.branches.filter(b => b.companyId === c.id && SC.view.branch(b.id)).map(b => `<option value="br:${b.id}">${esc(b.name)}${b.status !== 'Active' ? ' (inactive)' : ''}</option>`).join('')}</optgroup>`).join('');
+  const qs = new URLSearchParams(location.search).get('scope');
+  const want = qs ? (L.company(qs) ? 'co:' + qs : 'br:' + qs) : 'br:' + UI.session().ctx.branchId;
+  scopeSel.value = $$('option', scopeSel).some(o => o.value === want) ? want : (($$('option', scopeSel)[0] || {}).value || '');
+  scopeSel.addEventListener('change', draw);
+
+  /* ---- Resolution (RUL-01, RUL-03) ----
+   * Computed in this page: a Scheduled version is in force from its start date at the scope timezone boundary. */
+  const fmtVal = (r, v) => v === true ? 'On' : v === false ? 'Off' : `${v}${r.unit ? ' ' + r.unit : ''}`;
+  const srcCls = x => x === 'Branch' ? 'inh-br' : x === 'Company' ? 'inh-co' : 'inh-sys';
+  const tzToday = tz => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch (e) { return UI.today(); } };
+  const scopeTz = (sk, sid) => sk === 'branch' ? (L.branch(sid) || {}).timezone : sk === 'company' ? (L.company(sid) || {}).timezone : 'Asia/Kuwait';
+  const vToday = v => tzToday(scopeTz(v.scope, v.scopeId) || 'Asia/Kuwait');
+  const inForce = v => ['Active', 'Scheduled'].includes(v.status) && v.from <= vToday(v) && (!v.to || v.to >= vToday(v));
+  const dayBefore = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
+  function shownStatus(v) {
+    if (v.status === 'Scheduled' && v.from <= vToday(v)) return v.to && v.to < vToday(v) ? 'Superseded' : 'Active';
+    if (v.status === 'Active' && v.to && v.to < vToday(v)) return 'Superseded';
+    return v.status;
+  }
+  const at = (key, sk, sid) => db.ruleVersions.filter(v => v.key === key && v.scope === sk && (v.scopeId || '') === (sid || ''));
+  const winner = (key, sk, sid) => at(key, sk, sid).filter(inForce).sort((a, b) => b.from.localeCompare(a.from))[0] || null;
+  const SRC = { branch: 'Branch', company: 'Company', system: 'System' };
+  /* Effective value for a scope, plus what it would inherit without its own value. */
+  function resolve(r, sk, sid) {
+    const chain = [];
+    if (sk === 'branch') { chain.push(['branch', sid]); chain.push(['company', (L.branch(sid) || {}).companyId]); }
+    if (sk === 'company') chain.push(['company', sid]);
+    chain.push(['system', null]);
+    const res = chain.map(([k, id]) => { const v = winner(r.key, k, id); return v ? { value: v.value, source: SRC[k], version: v } : null; });
+    const def = { value: r.sysDefault, source: 'System', version: null };
+    const eff = res.find(Boolean) || def;
+    const inherited = res.slice(1).find(Boolean) || def;
+    return { value: eff.value, source: eff.source, version: eff.version, inherited };
+  }
+  function scope() { const [k, id] = scopeSel.value.split(':'); return k === 'br' ? { kind: 'branch', id, branchId: id, companyId: (L.branch(id) || {}).companyId } : { kind: 'company', id, companyId: id, branchId: null }; }
+  const period = v => v ? `${fmtDate(v.from)} to ${v.to ? fmtDate(v.to) : 'open-ended'}` : 'Always (no version)';
+  const scopeName = v => v.scope === 'branch' ? L.bName(v.scopeId) : v.scope === 'company' ? L.cName(v.scopeId) : 'System';
+  /* Who may act on a version at its scope (ADM-07). */
+  const inScope = (sc, sk, sid) => sk === 'system' ? sc.all : sk === 'company' ? sc.wholeCompany(sid) : sc.branch(sid);
+  const visible = v => inScope(SC.view, v.scope, v.scopeId) || v.scope === 'system' || (v.scope === 'company' && SC.view.company(v.scopeId));
+
+  function draw() {
+    if (!scopeSel.value) { $('#rulesCard').innerHTML = `<div class="empty">${icon('shield-off')}<b>No scope available</b><span>You have no company or branch in your scope.</span></div>`; return; }
+    const sc = scope();
+    const pend = db.ruleVersions.filter(v => v.status === 'Pending approval' && visible(v));
+    $('#pendingBox').innerHTML = pend.length ? `<div class="banner warn" style="margin-bottom:16px">${icon('clock')}<span>${pend.length} rule change${pend.length > 1 ? 's are' : ' is'} waiting for an independent approver. Pending changes have no effect.</span></div>` : '';
+    $('#rulesCard').innerHTML = `<div class="table-wrap"><table class="tbl"><thead><tr><th>Rule</th><th>Allowed range</th><th>System default</th><th>${sc.kind === 'branch' ? 'Inherited (company or system)' : 'Inherited (system)'}</th><th>Effective value</th><th>Overrides allowed</th><th>Upcoming</th><th></th></tr></thead><tbody>
+      ${db.rules.map(r => { const e = resolve(r, sc.kind, sc.id); const up = db.ruleVersions.filter(v => v.key === r.key && visible(v) && (['Pending approval', 'Draft'].includes(v.status) || (v.status === 'Scheduled' && v.from > vToday(v))));
+        return `<tr class="click" data-k="${r.key}" tabindex="0"><td><div class="cell-main"><b>${esc(r.name)}</b><span class="mono">${esc(r.key)}</span> ${r.security ? '<span class="tag">Security</span>' : ''}</div></td>
+        <td class="small">${r.type === 'number' ? `${r.min} to ${r.max} ${esc(r.unit)}` : r.type === 'boolean' ? 'On or off' : esc((r.options || []).join(', '))}</td>
+        <td>${esc(fmtVal(r, r.sysDefault))}</td>
+        <td>${esc(fmtVal(r, e.inherited.value))} <span class="inherit ${srcCls(e.inherited.source)}">${e.inherited.source}</span></td>
+        <td><b>${esc(fmtVal(r, e.value))}</b> <span class="inherit ${srcCls(e.source)}">${e.source}</span><span class="eff-period">${e.version ? esc(period(e.version)) + ' · v' + e.version.version : 'System default, no end date'}</span></td>
+        <td class="small">${r.allow.length ? r.allow.map(a => a[0].toUpperCase() + a.slice(1)).join(', ') : '<span class="muted">System only</span>'}</td>
+        <td>${up.map(v => badge(v.status, `${v.status} ${fmtDate(v.from)}`)).join(' ') || '<span class="muted">—</span>'}</td><td class="actions">${icon('chevron-right')}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+    $$('[data-k]').forEach(tr => { const go = () => openRule(db.rules.find(r => r.key === tr.dataset.k)); tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
+  }
+  draw();
+  /* ---- Shared page helpers: scope, concurrency, saving state, status changes ---- */
+  const clone = o => JSON.parse(JSON.stringify(o || {}));
+  const s = v => (v == null ? '' : String(v));
+  const upd = r => `<span class="small muted">${esc(r.updatedBy || '')}<br>${esc(UI.fmtWhen(r.updatedAt))}</span>`;
+  const outOfScope = () => toast('This record is outside your organizational scope. Nothing was changed.', 'err');
+  function staleBlock(list, id, v0) {
+    const m = UI.staleCheck(list, id, v0);
+    if (m) { UI.confirm({ title: 'This record has changed', body: esc(m), tone: 'warn', icon: 'triangle-alert', confirm: 'OK' }); return true; }
+    return false;
+  }
+  /* OPS-01: the save button is disabled while saving, so a retry can never create a duplicate. */
+  function busySave(btn, fn) {
+    if (!btn || btn.dataset.busy) return;
+    const t = btn.innerHTML; btn.dataset.busy = '1'; btn.disabled = true; btn.innerHTML = 'Saving…';
+    setTimeout(() => { try { fn(); } finally { if (document.body.contains(btn)) { delete btn.dataset.busy; btn.innerHTML = t; btn.disabled = false; btn.dispatchEvent(new Event('regate', { bubbles: true })); } } }, 250);
+  }
+  /* Buttons stay disabled until the required fields have values. */
+  function gate(el, btn, test) { const run = () => { if (!btn.dataset.busy) btn.disabled = !test(); }; el.addEventListener('input', run); el.addEventListener('change', run); el.addEventListener('regate', run); run(); return run; }
+  /* Activate or deactivate with guard, scope, concurrency, last-admin and failure handling (ADM-05, ADM-06, ADM-11, OPS-01). */
+  function setStatus(o) {
+    const r0 = db[o.list].find(x => x.id === o.id); if (!r0) return;
+    if (!UI.guard(OPT, o.action || 'edit', o.label)) return;
+    if (!o.inScope()) { outOfScope(); return; }
+    const v0 = r0.version, deact = r0.status === 'Active';
+    const keeps = () => !deact || UI.keepsAdmin(d => { d[o.list].find(x => x.id === o.id).status = 'Inactive'; });
+    const blocked = () => { UI.confirm({ title: 'Deactivation blocked', body: esc(UI.LAST_ADMIN_MSG), tone: 'warn', icon: 'shield-alert', confirm: 'OK' }); audit('Deactivation blocked', o.entity, { id: o.id, label: o.label }, [], { outcome: 'Denied', reason: UI.LAST_ADMIN_MSG }); };
+    if (!keeps()) { blocked(); return; }
+    UI.confirm({ title: (deact ? 'Deactivate ' : 'Activate ') + o.label + '?', wide: !!o.extra,
+      body: deact ? 'The record stays in history but cannot be used for new assignments. Existing contexts that depend on it stop authorizing on the next request.' : 'The record becomes available for new selections. Children that were disabled on their own stay disabled (ADM-06).',
+      impact: deact ? o.impact : null, extra: deact ? (o.extra || '') : '', reason: true, tone: deact ? 'danger' : 'primary', confirm: deact ? 'Deactivate' : 'Activate',
+      onConfirm: reason => apply(reason) });
+    function apply(reason) {
+      if (!UI.guard(OPT, o.action || 'edit', o.label)) return;
+      if (!o.inScope()) { outOfScope(); return; }
+      if (staleBlock(o.list, o.id, v0)) return;
+      if (!keeps()) { blocked(); return; }
+      if (UI.simulatedFailure()) { UI.failure('The status change was not saved.', () => apply(reason)); return; }
+      const rec = db[o.list].find(x => x.id === o.id); const before = rec.status;
+      rec.status = deact ? 'Inactive' : 'Active';
+      if (deact) { rec.deactivationReason = reason; rec.deactivatedAt = nowStamp(); } else { delete rec.deactivationReason; delete rec.deactivatedAt; }
+      UI.stampEdit(rec); save();
+      audit((deact ? 'Deactivated ' : 'Reactivated ') + o.entity.toLowerCase(), o.entity, { id: rec.id, label: o.label }, [['Status', before, rec.status]], { reason });
+      toast(`${o.label} ${deact ? 'deactivated' : 'activated'} (version ${rec.version})`);
+      o.done && o.done();
+    }
+  }
+  /* Assignment timing for impact lists (DEP-03, WH-03). */
+  function asgWhen(a) {
+    const t = UI.today();
+    if (a.from > t) return ['future', 'Future', 'b-info'];
+    if (a.to && a.to < t) return ['ended', 'Ended', 'b-neutral'];
+    return UI.assignmentUsable(a).ok ? ['current', 'Current', 'b-ok'] : ['current', 'Current, not usable', 'b-warn'];
+  }
+  function asgTable(list, empty) {
+    return `<div class="card" style="margin-top:12px;max-height:260px;overflow:auto"><table class="tbl preview-tbl"><thead><tr><th>User</th><th>Role</th><th>Context</th><th>Dates</th><th>Timing</th></tr></thead><tbody>${list.map(a => { const w = asgWhen(a); return `<tr><td><b>${esc(L.uName(a.userId))}</b></td><td>${esc(L.rName(a.roleId))}</td><td class="small">${esc(UI.tupleText(a, true))}</td><td class="small">${esc(UI.fmtDate(a.from))} to ${a.to ? esc(UI.fmtDate(a.to)) : 'open-ended'}</td><td><span class="badge ${w[2]}">${w[1]}</span></td></tr>`; }).join('') || `<tr><td colspan="5" class="muted">${esc(empty)}</td></tr>`}</tbody></table></div>`;
+  }
+
+  const ruleOf = key => db.rules.find(r => r.key === key);
+  const approvalFor = (r, sk, sid) => !!r.security && resolve(ruleOf('admin_approval'), sk, sid).value === true;
+  const verLabel = v => `v${v.version} · ${scopeName(v)}`;
+
+  function openRule(r) {
+    const sc = scope(); const e = resolve(r, sc.kind, sc.id);
+    const vers = db.ruleVersions.filter(v => v.key === r.key && visible(v)).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+    const canNew = canAdd && (r.allow.some(a => a === 'company' || a === 'branch') || (UI.can('admin.org.company', 'admin') && SC.add.all));
+    drawer({ title: r.name, sub: `<span class="mono">${esc(r.key)}</span> · owner ${esc(r.owner)} · applies at ${esc(r.appliesAt)}`, wide: true,
+      body: `<p class="muted" style="margin-top:0">${esc(r.desc)}</p>
+      <div class="grid g4" style="margin-bottom:16px">
+        <div class="card card-pad"><div class="small muted">System default</div><b class="big">${esc(fmtVal(r, r.sysDefault))}</b></div>
+        <div class="card card-pad"><div class="small muted">Inherited ${sc.kind === 'branch' ? 'from company or system' : 'from system'}</div><b class="big">${esc(fmtVal(r, e.inherited.value))}</b> <span class="inherit ${srcCls(e.inherited.source)}">${e.inherited.source}</span><span class="eff-period">${e.inherited.version ? esc(period(e.inherited.version)) : 'System default'}</span></div>
+        <div class="card card-pad"><div class="small muted">Effective in ${esc(sc.kind === 'branch' ? L.bName(sc.id) : L.cName(sc.id))}</div><b class="big">${esc(fmtVal(r, e.value))}</b> <span class="inherit ${srcCls(e.source)}">${e.source}</span><span class="eff-period">${e.version ? esc(period(e.version)) + ' · v' + e.version.version : 'System default, no end date'}</span></div>
+        <div class="card card-pad"><div class="small muted">Allowed values</div><b>${r.type === 'number' ? `${r.min} to ${r.max} ${esc(r.unit)}` : r.type === 'boolean' ? 'On or off' : esc((r.options || []).join(', '))}</b>${r.minimum ? '<div class="small muted">Mandatory system minimum: cannot be turned off below system scope.</div>' : ''}</div></div>
+      <div class="card"><div class="card-head"><h3>Versions</h3><span class="req-ref">RUL-03 · RUL-04 · RUL-05</span><div class="actions"><button class="btn sm" id="cmp" disabled>${icon('git-compare')} Compare selected</button></div></div><div class="table-wrap"><table class="tbl vers-tbl"><thead><tr><th></th><th>Ver.</th><th>Scope</th><th>Value</th><th>Effective period</th><th>Status</th><th>Replaces</th><th>Reason · by · approver</th><th></th></tr></thead><tbody>
+        ${vers.map(v => { const shown = shownStatus(v); const prior = db.ruleVersions.find(x => x.id === v.priorVersionId);
+          const canAct = (sc2, act) => can(OPT, act) && inScope(sc2, v.scope, v.scopeId);
+          return `<tr><td><input type="checkbox" data-cv="${v.id}" aria-label="Select v${v.version} for comparison"></td><td class="mono">v${v.version}</td><td>${esc(scopeName(v))}<br><span class="small muted">${v.scope}</span></td><td><b>${esc(fmtVal(r, v.value))}</b></td><td class="small">${esc(period(v))}${v.status === 'Scheduled' && shown === 'Active' ? '<br><span class="muted">Started on schedule</span>' : ''}</td><td>${badge(shown)}</td><td class="small">${prior ? esc('v' + prior.version) : '<span class="muted">—</span>'}</td>
+          <td class="small">${esc(v.reason || '—')}<br><span class="muted">${esc(v.by || '')}${v.at ? ' · ' + esc(fmtWhen(v.at)) : ''}${v.approver ? ' · approved by ' + esc(v.approver) : ''}${v.endReason ? '<br>Ended: ' + esc(v.endReason) : ''}</span></td>
+          <td class="actions">${v.status === 'Pending approval' && canAct(SC.approve, 'approve') ? `<button class="btn sm" data-ap="${v.id}">Review</button>` : ''}${v.status === 'Draft' && canAct(SC.add, 'add') ? `<button class="btn sm" data-dr="${v.id}">${icon('pencil')} Continue</button>` : ''}${['Active', 'Scheduled', 'Draft'].includes(v.status) && shown !== 'Superseded' && canAct(SC.edit, 'edit') ? `<button class="btn sm danger" data-end="${v.id}" title="End this version (Inactive)">${icon('circle-stop')} End</button>` : ''}${['Superseded', 'Inactive'].includes(shown) && canAct(SC.add, 'add') ? `<button class="btn sm ghost" data-rs="${v.id}" title="Restore as a new version">${icon('undo-2')}</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No overrides. The system default applies everywhere.</td></tr>'}
+      </tbody></table></div></div>`,
+      foot: `<button class="btn ghost" id="hist">${icon('history')} History</button><span class="grow"></span>${canNew ? `<button class="btn primary" id="nv">${icon('plus')} New version</button>` : '<span class="muted small">You cannot add versions of this rule in your scope.</span>'}`,
+      onMount: (el, close) => {
+        $('#hist', el).addEventListener('click', () => historyDrawer(vers[0] ? vers[0].id : r.key, r.name));
+        const nv = $('#nv', el); if (nv) nv.addEventListener('click', () => { close(); newVersion(r); });
+        const picked = () => $$('[data-cv]:checked', el).map(c => db.ruleVersions.find(x => x.id === c.dataset.cv));
+        $$('[data-cv]', el).forEach(c => c.addEventListener('change', () => { $('#cmp', el).disabled = picked().length !== 2; }));
+        $('#cmp', el).addEventListener('click', () => compare(r, picked()));
+        $$('[data-rs]', el).forEach(b => b.addEventListener('click', () => { close(); const v = db.ruleVersions.find(x => x.id === b.dataset.rs); newVersion(r, { scope: v.scope, scopeId: v.scopeId, value: v.value, reason: `Restore value from v${v.version}` }); }));
+        $$('[data-dr]', el).forEach(b => b.addEventListener('click', () => { close(); const v = db.ruleVersions.find(x => x.id === b.dataset.dr); newVersion(r, { draft: v, scope: v.scope, scopeId: v.scopeId, value: v.value, from: v.from, to: v.to, reason: v.reason }); }));
+        $$('[data-ap]', el).forEach(b => b.addEventListener('click', () => { close(); review(r, db.ruleVersions.find(x => x.id === b.dataset.ap)); }));
+        $$('[data-end]', el).forEach(b => b.addEventListener('click', () => { close(); endVersion(r, db.ruleVersions.find(x => x.id === b.dataset.end)); }));
+      } });
+  }
+
+  /* RUL-04: compare two versions side by side. */
+  function compare(r, pair) {
+    const [a, b] = pair.sort((x, y) => (x.at || '').localeCompare(y.at || ''));
+    const prior = v => { const p = db.ruleVersions.find(x => x.id === v.priorVersionId); return p ? 'v' + p.version : '—'; };
+    const rows = [['Version', v => 'v' + v.version], ['Scope', v => scopeName(v) + ' (' + v.scope + ')'], ['Value', v => fmtVal(r, v.value)], ['Effective period', period], ['Status', shownStatus], ['Replaces', prior], ['Reason', v => v.reason || '—'], ['Created by', v => (v.by || '—') + (v.at ? ' · ' + fmtWhen(v.at) : '')], ['Approver', v => v.approver || '—']];
+    drawer({ title: 'Compare versions · ' + r.name, sub: `${esc(verLabel(a))} and ${esc(verLabel(b))}`, narrow: false,
+      body: `<div class="diff"><div class="h">Item</div><div class="h">${esc(verLabel(a))}</div><div class="h">${esc(verLabel(b))}</div>${rows.map(([l, f]) => { const x = String(f(a)), y = String(f(b)); return `<div>${l}</div><div class="${x !== y ? 'old' : ''}">${esc(x)}</div><div class="${x !== y ? 'new' : ''}">${esc(y)}</div>`; }).join('')}</div>`,
+      foot: `<span class="grow"></span><button class="btn" data-close>Close</button>` });
+  }
+
+  function endVersion(r, v) {
+    if (!UI.guard(OPT, 'edit', 'ending a rule version')) return;
+    if (!inScope(UI.scopeFor(OPT, 'edit'), v.scope, v.scopeId)) { toast('This version is outside your organizational scope.', 'err'); return; }
+    const live = inForce(v);
+    confirm({ title: `End ${r.name} v${v.version}?`, tone: 'danger', confirm: 'End version', reason: true,
+      body: `${esc(scopeName(v))}: ${esc(fmtVal(r, v.value))}, ${esc(period(v))}. The version becomes Inactive and stays in the history.`,
+      impact: [live ? `The value stops applying on the next protected request. ${esc(scopeName(v))} falls back to the inherited value.` : 'The version never takes effect.', `Applies: ${esc(r.appliesAt)} after commit.`],
+      onConfirm: function apply(reason) {
+        if (!UI.guard(OPT, 'edit', 'ending a rule version')) return;
+        if (UI.simulatedFailure()) { UI.failure('The version was not ended.', () => apply(reason)); return; }
+        const rec = db.ruleVersions.find(x => x.id === v.id); const before = shownStatus(rec);
+        rec.status = 'Inactive'; rec.endReason = reason; rec.endedBy = me().displayName; rec.endedAt = nowStamp();
+        save(); audit('Rule version ended', 'Entity rule', { id: rec.id, label: `${r.key} (${scopeName(rec)})` }, [['Status', before, 'Inactive']], { reason });
+        toast(`${r.name}: v${rec.version} ended`); draw();
+      } });
+  }
+
+  function newVersion(r, pre) {
+    const sc = scope(); pre = pre || {};
+    const scA = UI.scopeFor(OPT, 'add');
+    const scopes = [];
+    if (UI.can('admin.org.company', 'admin') && scA.all) scopes.push(['system:', 'System (all companies)']);
+    if (r.allow.includes('company')) db.companies.filter(c => c.status === 'Active' && scA.wholeCompany(c.id)).forEach(c => scopes.push(['company:' + c.id, 'Company · ' + c.name]));
+    if (r.allow.includes('branch')) db.branches.filter(b => b.status === 'Active' && scA.branch(b.id)).forEach(b => scopes.push(['branch:' + b.id, 'Branch · ' + b.name]));
+    if (!scopes.length) { toast('You cannot add versions of this rule in your scope.', 'err'); return; }
+    const has = k => scopes.some(x => x[0] === k);
+    const defScope = pre.scope ? pre.scope + ':' + (pre.scopeId || '') : has('branch:' + sc.id) ? 'branch:' + sc.id : has('company:' + sc.companyId) ? 'company:' + sc.companyId : scopes[0][0];
+    const valField = r.type === 'number' ? field({ id: 'fVal', label: `Value (${r.unit})`, type: 'number', req: true, value: pre.value != null ? pre.value : '', attrs: `min="${r.min}" max="${r.max}"`, hint: `Allowed ${r.min} to ${r.max}.` })
+      : r.type === 'boolean' ? field({ id: 'fVal', label: 'Value', type: 'select', req: true, value: String(pre.value != null ? pre.value : r.sysDefault), options: [['true', 'On'], ['false', 'Off']], placeholder: false })
+      : field({ id: 'fVal', label: 'Value', type: 'select', req: true, value: pre.value || '', options: r.options.map(o => [o, o]) });
+    drawer({ title: (pre.draft ? `Draft v${pre.draft.version} · ` : 'New version · ') + r.name, sub: 'A change never edits the old value. It creates a new version and keeps the history.',
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="form-grid">
+        ${field({ id: 'fScope', label: 'Scope', type: 'select', req: true, value: defScope, options: scopes, full: true, disabled: !!pre.draft })}
+        ${valField}<div></div>
+        ${field({ id: 'fFrom', label: 'Effective from', type: 'date', req: true, value: pre.from || UI.today(), hint: 'Starts at midnight in the scope timezone.' })}
+        ${field({ id: 'fTo', label: 'Effective to', type: 'date', value: pre.to || '', hint: 'Leave blank for open-ended. Must be after effective from.' })}
+        ${field({ id: 'fReason', label: 'Reason for change', type: 'textarea', req: true, value: pre.reason || '', full: true })}
+        <div class="full" id="apprBox"></div></div>`,
+      foot: `<span class="grow req-ref">RUL-02 · RUL-03 · RUL-04</span><button class="btn" data-close>Cancel</button><button class="btn" id="dr">${icon('save')} Save as draft</button><button class="btn primary" id="pv">Preview change</button>`,
+      onClose: () => UI.clearDirty(),
+      onMount: (el, close) => {
+        const target = () => { const [sk, sid] = $('#fScope', el).value.split(':'); return { sk, sid: sid || null }; };
+        const showAppr = () => { const t = target(); $('#apprBox', el).innerHTML = approvalFor(r, t.sk, t.sid) ? `<div class="banner warn">${icon('shield-check')}<span>Administrative change approval is on for this scope. The new version waits for an independent approver and has no effect until approved.</span></div>` : ''; };
+        $('#fScope', el).addEventListener('change', showAppr); showAppr();
+        const pv = $('#pv', el), dr = $('#dr', el);
+        const filled = () => $('#fVal', el).value !== '' && $('#fFrom', el).value && $('#fReason', el).value.trim();
+        el.addEventListener('input', () => { pv.disabled = !filled(); dr.disabled = $('#fVal', el).value === ''; }); el.addEventListener('change', () => { pv.disabled = !filled(); dr.disabled = $('#fVal', el).value === ''; });
+        pv.disabled = !filled(); dr.disabled = $('#fVal', el).value === '';
+        function read(forDraft) {
+          const errs = {}; const { sk, sid } = target();
+          let val = $('#fVal', el).value; const from = $('#fFrom', el).value, to = $('#fTo', el).value, reason = $('#fReason', el).value.trim();
+          if (r.type === 'number') { val = Number(val); if ($('#fVal', el).value === '' || isNaN(val)) errs.fVal = 'Enter a number.'; else if (val < r.min || val > r.max) errs.fVal = `Value must be between ${r.min} and ${r.max}.`; }
+          if (r.type === 'boolean') { val = val === 'true'; if (r.minimum && !val && sk !== 'system') errs.fVal = 'A lower scope cannot weaken a mandatory system security minimum.'; }
+          if (r.type === 'enum' && !r.options.includes(val)) errs.fVal = 'Select a value.';
+          if (!from) errs.fFrom = 'Effective from is required.';
+          else if (!forDraft && from < tzToday(scopeTz(sk, sid) || 'Asia/Kuwait')) errs.fFrom = 'Effective from cannot be in the past.';
+          if (to && from && to <= from) errs.fTo = 'Effective to must be after effective from.';
+          if (!forDraft && !reason) errs.fReason = 'A reason is required.';
+          if (!inScope(UI.scopeFor(OPT, 'add'), sk, sid) || (sk === 'system' && !UI.can('admin.org.company', 'admin'))) errs.fScope = 'This scope is outside your permissions.';
+          let endPrior = [];
+          if (!forDraft && from && !errs.fTo) {
+            /* RUL-03: no overlap with Active, Scheduled or pending versions of the same key and scope. */
+            const others = at(r.key, sk, sid).filter(v => v.id !== (pre.draft && pre.draft.id) && ['Active', 'Scheduled', 'Pending approval'].includes(v.status) && shownStatus(v) !== 'Superseded');
+            const overl = others.filter(v => (!to || v.from <= to) && (!v.to || v.to >= from));
+            const endable = overl.filter(v => (v.status === 'Active' || inForce(v)) && v.from < from && (!to ? true : true));
+            const block = overl.filter(v => !endable.includes(v));
+            if (block.length) errs.fFrom = `Overlaps v${block[0].version} (${shownStatus(block[0])}, ${period(block[0])}). End or change that version first.`;
+            endPrior = endable;
+          }
+          return { errs, sk, sid, val, from, to, reason, endPrior };
+        }
+        dr.addEventListener('click', () => busySave(dr, () => {
+          if (!UI.guard(OPT, 'add', 'saving a rule draft')) return;
+          const x = read(true); if (!showErrors(el, x.errs)) return;
+          if (UI.simulatedFailure()) { UI.failure('The draft was not saved.', () => dr.click()); return; }
+          const d = pre.draft ? db.ruleVersions.find(v => v.id === pre.draft.id) : { id: uid('rv'), key: r.key, scope: x.sk, scopeId: x.sid, version: at(r.key, x.sk, x.sid).length + 1, by: me().displayName, at: nowStamp(), approver: '', status: 'Draft' };
+          const before = pre.draft ? fmtVal(r, d.value) + ', ' + period(d) : '';
+          Object.assign(d, { value: x.val, from: x.from, to: x.to, reason: x.reason, updatedAt: nowStamp(), updatedBy: me().displayName });
+          if (!pre.draft) db.ruleVersions.push(d);
+          save(); audit('Rule version saved as draft', 'Entity rule', { id: d.id, label: `${r.key} (${scopeName(d)})` }, [['Draft', before, fmtVal(r, d.value) + ', ' + period(d)]]);
+          UI.clearDirty(); close(); toast(`${r.name}: draft v${d.version} saved. Drafts have no effect.`); draw();
+        }));
+        pv.addEventListener('click', () => {
+          if (!UI.guard(OPT, 'add', 'a rule change')) return;
+          const x = read(false); if (!showErrors(el, x.errs)) return;
+          const { sk, sid, val, from, to, reason, endPrior } = x;
+          const approval = approvalFor(r, sk, sid);
+          const cur = sk === 'system' ? (winner(r.key, 'system', null) ? { value: winner(r.key, 'system', null).value, source: 'System', version: winner(r.key, 'system', null) } : { value: r.sysDefault, source: 'System', version: null }) : resolve(r, sk, sid);
+          const start = from > tzToday(scopeTz(sk, sid) || 'Asia/Kuwait');
+          const affected = sk === 'system' ? 'All companies and branches without their own value' : sk === 'company' ? `${db.branches.filter(b => b.companyId === sid && !winner(r.key, 'branch', b.id)).length} inheriting branches of ${L.cName(sid)}` : L.bName(sid);
+          const checks = [];
+          endPrior.forEach(v => checks.push(`Version v${v.version} (${fmtVal(r, v.value)}) will end on ${fmtDate(dayBefore(from))}.`));
+          if (!checks.length) checks.push('No overlapping version. All validation checks passed.');
+          confirm({ title: 'Confirm rule change', tone: 'primary', icon: 'sliders-horizontal', wide: true, confirm: approval ? 'Submit for approval' : start ? 'Schedule' : 'Activate',
+            body: 'Check the change before it is saved.',
+            extra: `<div class="diff" style="margin-top:14px"><div class="h">Item</div><div class="h">Current</div><div class="h">New</div>
+              <div>Value</div><div class="old">${esc(fmtVal(r, cur.value))}</div><div class="new">${esc(fmtVal(r, val))}</div>
+              <div>Source</div><div>${esc(cur.source)}</div><div class="new">${esc(SRC[sk])}</div>
+              <div>Effective</div><div>${esc(cur.version ? period(cur.version) : 'System default, no end date')}</div><div class="new">${esc(fmtDate(from))}${to ? ' to ' + esc(fmtDate(to)) : ', open-ended'}</div></div>
+              <div class="impact"><b>Affected scope:</b> ${esc(affected)}<br><b>Applies:</b> ${esc(r.appliesAt)} after commit${start ? ', from ' + esc(fmtDate(from)) + ' at midnight ' + esc(scopeTz(sk, sid) || 'Asia/Kuwait') : ''}.<br><b>Validation:</b><ul>${checks.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`,
+            onConfirm: function commit() {
+              if (!UI.guard(OPT, 'add', 'a rule change')) return;
+              if (!inScope(UI.scopeFor(OPT, 'add'), sk, sid)) { toast('This scope is outside your permissions. Nothing was changed.', 'err'); return; }
+              if (UI.simulatedFailure()) { UI.failure('The rule change was not saved.', commit); return; }
+              const prevAll = at(r.key, sk, sid);
+              const prior = winner(r.key, sk, sid) || prevAll.filter(v => v.status !== 'Draft').sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0] || null;
+              const nv = pre.draft ? db.ruleVersions.find(v => v.id === pre.draft.id) : { id: uid('rv'), key: r.key, scope: sk, scopeId: sid, version: prevAll.length + 1 };
+              Object.assign(nv, { value: val, from, to, reason, by: me().displayName, approver: '', at: nowStamp(), priorVersionId: prior ? prior.id : null, endPrior: endPrior.map(v => v.id),
+                status: approval ? 'Pending approval' : start ? 'Scheduled' : 'Active' });
+              if (!pre.draft) db.ruleVersions.push(nv);
+              const ch = [['Value', fmtVal(r, cur.value), fmtVal(r, val)], ['Effective period', cur.version ? period(cur.version) : '', period(nv)], ['Status', pre.draft ? 'Draft' : '', nv.status]];
+              if (nv.status !== 'Pending approval') endPriorNow(r, nv, ch);
+              save(); audit('Rule version ' + nv.status.toLowerCase(), 'Entity rule', { id: nv.id, label: `${r.key} (${scopeName(nv)})` }, ch, { reason });
+              UI.clearDirty(); close(); toast(`${r.name}: version ${nv.version} ${nv.status.toLowerCase()}`); draw();
+            } });
+        });
+      } });
+  }
+  /* The version being replaced ends the day before the new one starts (RUL-03). */
+  function endPriorNow(r, nv, ch) {
+    (nv.endPrior || []).forEach(id => { const v = db.ruleVersions.find(x => x.id === id); if (!v) return;
+      const old = period(v); v.to = dayBefore(nv.from); if (nv.from <= vToday(nv)) v.status = 'Superseded';
+      ch.push([`v${v.version} period`, old, period(v) + (v.status === 'Superseded' ? ' (superseded)' : '')]); });
+  }
+
+  function review(r, v) {
+    if (!UI.guard(OPT, 'approve', 'a rule change')) return;
+    if (!inScope(UI.scopeFor(OPT, 'approve'), v.scope, v.scopeId)) { toast('This version is outside your organizational scope.', 'err'); return; }
+    if (v.by === me().displayName) { confirm({ title: 'You cannot approve your own change', body: 'An independent approver must review this version (no self-approval).', tone: 'warn', confirm: 'OK' }); return; }
+    confirm({ title: `Approve ${r.name} v${v.version}?`, tone: 'primary', icon: 'shield-check', confirm: 'Approve', body: `Requested by ${esc(v.by)}: ${esc(fmtVal(r, v.value))} for ${esc(scopeName(v))}, ${esc(period(v))}.<br>Reason: ${esc(v.reason)}`,
+      onConfirm: function apply() {
+        if (!UI.guard(OPT, 'approve', 'a rule change')) return;
+        if (UI.simulatedFailure()) { UI.failure('The approval was not saved.', apply); return; }
+        const rec = db.ruleVersions.find(x => x.id === v.id);
+        rec.approver = me().displayName; rec.approvedAt = nowStamp(); rec.status = rec.from > vToday(rec) ? 'Scheduled' : 'Active';
+        const ch = [['Status', 'Pending approval', rec.status], ['Approver', '', rec.approver]];
+        endPriorNow(r, rec, ch);
+        save(); audit('Rule version approved', 'Entity rule', { id: rec.id, label: r.key }, ch); toast('Approved'); draw();
+      } });
+  }
+}
+</script>
+</body>
+</html>

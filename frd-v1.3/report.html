@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report · Tibbi Orbit</title>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script><script src="assets/kit.js?v=906551b404"></script>
+<style>
+.rp-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rp-meta > div { min-width: 0; overflow-wrap: anywhere; }
+.rp-range { display: inline-flex; align-items: center; gap: 6px; }
+.rp-range .input { height: 34px; width: 150px; }
+.rp-range label { font-size: 12px; color: var(--mute); }
+.rp-limit { margin: 0 0 12px; }
+@media (max-width: 900px) { .rp-meta { grid-template-columns: 1fr 1fr; } }
+@media print { .filters, .pager, .crumbs, #rpActions, .banner { display: none !important; } }
+</style>
+</head>
+<body>
+<script>
+const { db, $, $$, icon, esc, page, can, table, badge, L, toast, audit, me, nowStamp, fmtDate, today, assignmentUsable, tupleText, save } = UI;
+const rep = db.reports.find(r => r.id === UI.param('id')) || db.reports[0];
+const BASE = 'admin.reports.view';
+/* 12-G1: one permission per report and per export when the catalogue defines it (admin.reports.rpt03 ...),
+ * otherwise the shared report option. Export needs Print on the report. */
+const PER = 'admin.reports.' + rep.id.toLowerCase().replace('-', '');
+const hasPer = !!UI.optionById(PER);
+const canViewRep = hasPer ? can(PER, 'view') : true;
+const canExport = can(BASE, 'print') && (hasPer ? can(PER, 'print') : true);
+const SC = UI.scopeFor(BASE, 'view');                       // REP-03: record scope with branch granularity
+const brIn = id => SC.branch(id), coIn = id => SC.company(id);
+const userIn = u => Kit.userInScope(u, SC);
+const evIn = e => Kit.eventInScope(e, SC);
+const unmask = can('admin.security.users', 'edit');
+const mask = v => unmask ? v : Kit.maskContact(v);
+const cOpt = db.companies.filter(c => coIn(c.id)).map(c => [c.id, c.code + ' · ' + c.name]);
+const bOpt = db.branches.filter(b => brIn(b.id)).map(b => [b.id, L.company(b.companyId).code + ' / ' + b.name]);
+const dOpt = db.departments.filter(d => brIn(d.branchId)).map(d => [d.id, d.name + ' (' + L.branch(d.branchId).code + ')']);
+const wOpt = db.warehouses.filter(w => brIn(w.branchId)).map(w => [w.id, w.name]);
+const clOpt = db.clinics.filter(c => db.departments.some(d => brIn(d.branchId) && d.clinicIds.includes(c.id))).map(c => [c.id, c.name]);
+const uOpt = db.users.filter(userIn).map(u => [u.id, u.displayName + ' · ' + u.login]);
+const st = s => badge(s);
+const uniq = (list) => Array.from(new Set(list.filter(Boolean))).sort().map(x => [x, x]);
+const daysTo = d => d ? Math.round((new Date(d) - new Date(today())) / 86400000) : null;
+const HORIZON = [['7', 'Within 7 days'], ['30', 'Within 30 days'], ['60', 'Within 60 days'], ['90', 'Within 90 days']];
+function cutoffOf(u) { const e = u.empId && L.emp(u.empId); const c = [[u.activeTo, 'Active To'], [u.expiry, 'Account expiry'], [e && (e.separationAt || e.lastWorkingDate), 'HR separation']].filter(x => x[0]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))); return c[0]; }
+function stateOf(a) { if (a.status !== 'Active') return a.revokedAt ? 'Revoked' : 'Inactive'; const s = assignmentUsable(a); if (s.ok) return 'Active'; if (a.from > today()) return 'Future'; return 'Inactive'; }
+const userCos = u => new Set(db.assignments.filter(a => a.userId === u.id).map(a => a.companyId));
+const usableOf = u => db.assignments.filter(a => a.userId === u.id && assignmentUsable(a).ok);
+/* Privileged permissions (RPT-05): Admin Access anywhere, Approve on administration screens, and changing actions on security screens. */
+const CAT = o => /^admin\.security/.test(o) ? 'Security' : /^admin\.(org|masters)/.test(o) ? 'Organization' : /^admin\.reports/.test(o) ? 'Audit and reports' : /^admin\.system/.test(o) ? 'System' : 'Clinical and operational admin';
+function privPerms(r) { const out = []; Object.entries(r.perms || {}).forEach(([o, acts]) => acts.forEach(k => { if (k === 'admin' || (k === 'approve' && /^admin\./.test(o)) || (/^admin\.security/.test(o) && ['add', 'edit', 'cancel'].includes(k))) out.push([o, k]); })); return out; }
+/* RPT-06: real sign-in events from the audit log plus the seeded history. Never shows passwords or codes. */
+const LOGIN_MAP = [[/^Login success/, 'Success'], [/^Login failure/, 'Failure'], [/^Account locked/, 'Locked'], [/^Logout/, 'Logout'], [/^Session expired/, 'Session expired (idle)'], [/^Session ended \(revoked\)/, 'Session revoked'], [/^Session ended/, 'Session ended'], [/^Login without access/, 'No access'], [/MFA/i, null]];
+function loginRows() {
+  const out = [], seen = new Set();
+  db.audit.forEach(e => {
+    const m = LOGIN_MAP.find(x => x[0].test(e.action)); if (!m) return;
+    if (m[1] === 'Locked' && e.entity !== 'User') return;
+    const u = L.user(e.recordId) || db.users.find(x => x.login === e.record);
+    const p = Kit.parseScope(e.scope);
+    const outcome = m[1] || ('MFA ' + (e.outcome === 'Success' ? 'verified' : 'failed'));
+    const r = { at: String(e.at).slice(0, 16), user: u ? u.login : e.record, userId: u && u.id, outcome, lockout: outcome === 'Locked' ? 'Account locked' + (e.reason ? ' (' + e.reason + ')' : '') : '', companyId: p.co && p.co.id, branchId: p.brs[0] && p.brs[0].id, company: p.co ? p.co.code : '', branch: p.brs[0] ? p.brs[0].code : '', session: e.session || e.correlationId || e.id, source: e.source || '', origin: 'Audit', scope: e.scope, recordId: e.recordId, record: e.record };
+    seen.add(r.user + '|' + r.at + '|' + r.outcome); out.push(r);
+  });
+  db.loginEvents.forEach(e => {
+    const u = db.users.find(x => x.login === e.user);
+    const co = db.companies.find(c => c.code === e.company), br = co && db.branches.find(b => b.companyId === co.id && b.code === e.branch);
+    const k = e.user + '|' + e.at + '|' + e.outcome; if (seen.has(k)) return;
+    out.push({ at: e.at, user: e.user, userId: u && u.id, outcome: e.outcome, lockout: e.outcome === 'Locked' ? 'Account locked' : '', companyId: co && co.id, branchId: br && br.id, company: e.company, branch: e.branch, session: e.session, source: e.source, origin: 'Seed', scope: e.company ? e.company + ' / ' + e.branch : '', recordId: u && u.id, record: e.user });
+  });
+  return out.filter(r => evIn(r)).sort((a, b) => b.at.localeCompare(a.at));
+}
+/* RPT-16: reset trail plus issued reset links. Only time, administrator, target, channel and outcome: never tokens. */
+function resetRows() {
+  const out = db.resetTrail.map(r => ({ at: r.at, admin: r.admin, target: r.target, reason: r.reason, channel: r.delivery, outcome: r.status }));
+  (db.resetTokens || []).forEach(t => {
+    const u = L.user(t.userId) || db.users.find(x => x.login === (t.login || t.target));
+    const at = String(t.at || t.issuedAt || t.createdAt || '').slice(0, 16).replace('T', ' ');
+    const target = u ? u.login : (t.login || t.target || '');
+    if (out.some(r => r.target === target && r.at === at)) return;
+    const used = t.usedAt || t.used, exp = t.expiresAt && String(t.expiresAt) < nowStamp();
+    out.push({ at, admin: t.admin || t.issuedBy || 'Self-service', target, reason: t.reason || 'Reset link issued', channel: t.channel || t.delivery || 'Email', outcome: t.status || (used ? 'Completed' : exp ? 'Expired' : 'Pending') });
+  });
+  return out.filter(r => userIn(db.users.find(u => u.login === r.target))).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+const outcomeGroup = s => /^Completed/i.test(s) ? 'Completed' : /^Expired/i.test(s) ? 'Expired' : /^Fail|Cancel/i.test(s) ? 'Failed' : 'Pending';
+/* REP-01: event reports use a date range; configuration reports show current state as of generation time. */
+const DEF = {
+  'RPT-01': { kind: 'config', rows: () => db.branches.filter(b => brIn(b.id)),
+    filters: [['Company', cOpt, (r, v) => r.companyId === v], ['Branch', bOpt, (r, v) => r.id === v], ['Status', [['Active', 'Active'], ['Inactive', 'Inactive']], (r, v) => r.status === v]],
+    cols: [['Company', r => `<span class="mono">${esc(L.company(r.companyId).code)}</span> ${esc(L.cName(r.companyId))}`], ['Company status', r => st(L.company(r.companyId).status)], ['Branch', r => `<span class="mono">${esc(r.code)}</span> ${esc(r.name)}`], ['Timezone', r => esc(r.timezone)], ['Branch status', r => st(r.status)], ['Departments', r => db.departments.filter(d => d.branchId === r.id).length], ['Warehouses', r => db.warehouses.filter(w => w.branchId === r.id).length],
+      ['Setup completeness', r => { const miss = [!r.phone && 'phone', !r.email && 'email', !db.departments.some(d => d.branchId === r.id) && 'departments'].filter(Boolean); return miss.length ? `<span class="badge b-warn">Missing ${miss.join(', ')}</span>` : '<span class="badge b-ok">Complete</span>'; }]] },
+  'RPT-02': { kind: 'config', rows: () => db.departments.map(d => ({ kind: 'Department', code: d.code, name: d.name, branchId: d.branchId, companyId: d.companyId, type: d.type, owner: (L.emp(d.hodEmpId) || {}).name || '', status: d.status })).concat(db.warehouses.map(w => ({ kind: 'Warehouse', code: w.code, name: w.name, branchId: w.branchId, companyId: w.companyId, type: w.type, owner: L.uName(w.custodianUserId), status: w.status }))).filter(r => brIn(r.branchId)),
+    filters: [['Company', cOpt, (r, v) => r.companyId === v], ['Branch', bOpt, (r, v) => r.branchId === v], ['Record', [['Department', 'Department'], ['Warehouse', 'Warehouse']], (r, v) => r.kind === v], ['Type', uniq(db.departments.map(d => d.type).concat(db.warehouses.map(w => w.type))), (r, v) => r.type === v], ['Status', [['Active', 'Active'], ['Inactive', 'Inactive']], (r, v) => r.status === v]],
+    cols: [['Record', r => r.kind], ['Company', r => esc(L.company(r.companyId).code)], ['Code', r => `<span class="mono">${esc(r.code)}</span>`], ['Name', r => esc(r.name)], ['Branch', r => esc(L.bName(r.branchId))], ['Type', r => esc(r.type)], ['HOD / custodian', r => esc(r.owner || '—')], ['Status', r => st(r.status)]] },
+  'RPT-03': { kind: 'config', rows: () => db.assignments.filter(a => brIn(a.branchId)),
+    filters: [['User', uOpt, (r, v) => r.userId === v], ['Company', cOpt, (r, v) => r.companyId === v], ['Branch', bOpt, (r, v) => r.branchId === v], ['Department', dOpt, (r, v) => r.deptId === v], ['Warehouse', wOpt, (r, v) => r.warehouseId === v], ['Role', db.roles.filter(r => r.scope === 'System' || coIn(r.companyId)).map(r => [r.id, r.code]), (r, v) => r.roleId === v], ['Status', ['Active', 'Future', 'Inactive', 'Revoked'].map(x => [x, x]), (r, v) => stateOf(r) === v], ['Effective', [['yes', 'Authorizing'], ['no', 'Not authorizing']], (r, v) => assignmentUsable(r).ok === (v === 'yes')]],
+    cols: [['Login', r => `<span class="mono">${esc(L.user(r.userId).login)}</span>`], ['User', r => esc(L.uName(r.userId))], ['Access tuple', r => esc(tupleText(r, true))], ['Role', r => esc(L.role(r.roleId).code)], ['Validity', r => `${fmtDate(r.from)} to ${r.to ? fmtDate(r.to) : 'open'}`], ['Grantor', r => esc(r.grantor) + (r.approvedBy ? `<br><span class="small muted">Approved by ${esc(r.approvedBy)}</span>` : '')], ['Effective status', r => { const s = assignmentUsable(r); const x = stateOf(r); return x === 'Active' ? badge('Active') : badge(x === 'Revoked' ? 'Revoked' : 'Inactive', x === 'Revoked' ? 'Revoked' : s.why); }]] },
+  'RPT-04': { kind: 'config', rows: () => db.roles.filter(r => r.scope === 'System' || coIn(r.companyId)).flatMap(r => Object.entries(r.perms).map(([o, a]) => ({ role: r, opt: UI.optionById(o), acts: a }))).filter(x => x.opt),
+    filters: [['Role', db.roles.filter(r => r.scope === 'System' || coIn(r.companyId)).map(r => [r.id, r.code]), (r, v) => r.role.id === v], ['Module', db.modules.map(m => [m.id, m.name]), (r, v) => r.opt.moduleId === v], ['Screen', db.modules.flatMap(m => m.subs.flatMap(sb => sb.opts.map(o => [o.id, m.name + ' › ' + o.name]))), (r, v) => r.opt.id === v], ['Action', db.ACTION_KEYS.map(k => [k, db.ACTIONS[k]]), (r, v) => r.acts.includes(v)], ['Role status', [['Active', 'Active'], ['Inactive', 'Inactive']], (r, v) => r.role.status === v]],
+    cols: [['Role', r => `<span class="mono">${esc(r.role.code)}</span> ${st(r.role.status)}`], ['Module', r => esc((db.modules.find(m => m.id === r.opt.moduleId) || {}).name)], ['Screen', r => esc(r.opt.name)], ['Granted actions', r => r.acts.map(k => db.ACTIONS[k]).join(', ')], ['Scope restriction', r => (r.role.scope === 'System' ? 'System role' : 'Company ' + esc(L.company(r.role.companyId).code)) + ' · ' + esc(UI.adminLevel(r.role)) + ' level'], ['Assigned users (in your scope)', r => new Set(db.assignments.filter(a => a.roleId === r.role.id && a.status === 'Active' && brIn(a.branchId)).map(a => a.userId)).size]] },
+  'RPT-05': { kind: 'config', rows: () => db.assignments.filter(a => L.role(a.roleId) && L.role(a.roleId).privileged && brIn(a.branchId)).flatMap(a => privPerms(L.role(a.roleId)).map(([o, k]) => ({ a, o, k, companyId: a.companyId, branchId: a.branchId, cat: CAT(o) }))),
+    filters: [['Company', cOpt, (r, v) => r.companyId === v], ['Branch', bOpt, (r, v) => r.branchId === v], ['Permission category', ['Security', 'Organization', 'Audit and reports', 'System', 'Clinical and operational admin'].map(x => [x, x]), (r, v) => r.cat === v], ['Review', [['never', 'Never reviewed'], ['done', 'Reviewed']], (r, v) => (!!r.a.lastReviewedAt) === (v === 'done')]],
+    cols: [['User', r => esc(L.uName(r.a.userId))], ['Privileged permission', r => `${esc((UI.optionById(r.o) || {}).name || r.o)}: <b>${esc(db.ACTIONS[r.k])}</b>`], ['Category', r => esc(r.cat)], ['Source role', r => `<span class="mono">${esc(L.role(r.a.roleId).code)}</span>`], ['Source assignment', r => esc(tupleText(r.a, true))], ['Validity', r => `${fmtDate(r.a.from)} to ${r.a.to ? fmtDate(r.a.to) : 'open'}`], ['Last review', r => r.a.lastReviewedAt ? `${UI.fmtWhen(r.a.lastReviewedAt)}<br><span class="small muted">${esc(r.a.lastReviewedBy)}</span>` : '<span class="badge b-warn">Never reviewed</span>'], ['Status', r => assignmentUsable(r.a).ok ? badge('Active') : badge('Inactive', assignmentUsable(r.a).why)],
+      ['', r => can('admin.security.mapping', 'edit') && UI.scopeFor('admin.security.mapping', 'edit').branch(r.a.branchId) ? `<button class="btn sm" data-rev="${r.a.id}">${icon('check')} Mark reviewed</button>` : '', true]] },
+  'RPT-06': { kind: 'event', rows: loginRows,
+    filters: [['User', uniq(loginRows().map(r => r.user)), (r, v) => r.user === v], ['Outcome', uniq(loginRows().map(r => r.outcome)), (r, v) => r.outcome === v], ['Company', cOpt, (r, v) => r.companyId === v], ['Branch', bOpt, (r, v) => r.branchId === v]],
+    cols: [['Event time', r => UI.fmtWhen(r.at)], ['User', r => `<span class="mono">${esc(r.user)}</span>`], ['Outcome', r => badge(/Success|verified|Logout/.test(r.outcome) ? 'Active' : /Locked|Failure|failed/.test(r.outcome) ? 'Failure' : 'Inactive', r.outcome)], ['Lockout', r => r.lockout ? `<span class="badge b-err">${esc(r.lockout)}</span>` : '—'], ['Company / branch', r => r.company ? esc(r.company + (r.branch ? ' / ' + r.branch : '')) : '—'], ['Session reference', r => `<span class="mono">${esc(r.session || '—')}</span>`], ['Source', r => esc(r.source || '—') + `<br><span class="small muted">${esc(r.origin === 'Audit' ? 'Recorded by the portal' : 'Seed history')}</span>`]],
+    note: 'Includes sign-ins, failures, lockouts, MFA steps, logouts and session expiry recorded by this portal. Passwords and verification codes are never recorded.' },
+  'RPT-07': { kind: 'event', rows: () => db.audit.filter(e => !['Session'].includes(e.entity) && evIn(e)),
+    filters: [['Actor', uniq(db.audit.filter(evIn).map(e => e.actor)), (r, v) => r.actor === v], ['Entity', uniq(db.audit.filter(evIn).map(e => e.entity)), (r, v) => r.entity === v], ['Action', uniq(db.audit.filter(evIn).map(e => e.action)), (r, v) => r.action === v], ['Scope', uniq(db.audit.filter(evIn).map(e => e.scope || 'System')), (r, v) => (r.scope || 'System') === v], ['Outcome', uniq(db.audit.filter(evIn).map(e => e.outcome)), (r, v) => r.outcome === v]],
+    cols: [['Event ID', r => `<span class="mono">${esc(r.id)}</span>`], ['Timestamp', r => UI.fmtWhen(r.at)], ['Actor', r => esc(r.actor)], ['Action', r => esc(r.action) + `<br><span class="small muted">${esc(r.entity)}</span>`], ['Record', r => esc(mask(r.record))], ['Scope', r => esc(r.scope || 'System')], ['Before → after', r => r.changes.map(c => `${esc(c[0])}: <s class="muted">${esc(mask(c[1]) || '∅')}</s> → <b>${esc(mask(c[2]))}</b>`).join('<br>') || '—'], ['Reason', r => esc(r.reason || '—')], ['Outcome', r => badge(r.outcome)]],
+    note: unmask ? null : 'Email addresses and phone numbers in change values are masked for your role.' },
+  'RPT-08': { kind: 'config', rows: () => db.assignments.filter(a => brIn(a.branchId) && (a.status !== 'Active' || !assignmentUsable(a).ok || (a.to && daysTo(a.to) <= 90))).map(a => ({ type: 'Assignment', a, userId: a.userId, companyId: a.companyId, branchId: a.branchId, end: a.to, days: daysTo(a.to) }))
+      .concat(db.users.filter(u => userIn(u)).map(u => ({ u, c: cutoffOf(u) })).filter(x => x.c && daysTo(x.c[0]) <= 90).map(x => ({ type: 'Account', u: x.u, userId: x.u.id, companyId: (usableOf(x.u)[0] || {}).companyId, branchId: (usableOf(x.u)[0] || {}).branchId, end: x.c[0], days: daysTo(x.c[0]), why: x.c[1] }))),
+    filters: [['Expiry horizon', HORIZON, (r, v) => r.days != null && r.days >= 0 && r.days <= +v], ['Company', cOpt, (r, v) => r.companyId === v], ['Branch', bOpt, (r, v) => r.branchId === v], ['Account status', ['Active', 'Locked', 'Blocked', 'Inactive', 'Pending activation'].map(x => [x, x]), (r, v) => { const u = L.user(r.userId); return v === 'Blocked' ? u.blocked : u.status === v && !(v === 'Active' && u.blocked); }]],
+    cols: [['User', r => esc(L.uName(r.userId))], ['Account status', r => { const u = L.user(r.userId); return badge(u.blocked ? 'Blocked' : u.status); }], ['Tuple', r => r.type === 'Account' ? '<span class="tag">Account</span>' : esc(tupleText(r.a, true))], ['Role', r => r.type === 'Account' ? '—' : esc(L.role(r.a.roleId).code)], ['End date', r => r.end ? fmtDate(r.end) : 'open'], ['Days remaining', r => { const d = r.days; return d == null ? '—' : d < 0 ? `<span class="badge b-err">Ended ${-d} days ago</span>` : `<span class="badge ${d <= 14 ? 'b-warn' : 'b-info'}">${d} days</span>`; }], ['Blocking condition', r => r.type === 'Account' ? esc(r.why) : r.a.status !== 'Active' ? (r.a.revokedAt ? 'Revoked' : 'Inactive') : assignmentUsable(r.a).ok ? 'Ends soon' : esc(assignmentUsable(r.a).why)]],
+    note: 'Without a horizon filter the report lists everything ending within 90 days, plus access that has already ended.' },
+  'RPT-12': { kind: 'config', rows: () => db.users.filter(userIn),
+    filters: [['User type', [['Employee', 'Employee'], ['Non Employee', 'Non Employee']], (r, v) => r.type === v], ['Entity', cOpt, (r, v) => userCos(r).has(v)], ['HR status', ['Active', 'Pending separation', 'Separated'].map(x => [x, x]), (r, v) => (L.emp(r.empId) || {}).hrStatus === v], ['Account', ['Active', 'Blocked', 'Inactive', 'Locked', 'Pending activation'].map(x => [x, x]), (r, v) => v === 'Blocked' ? r.blocked : r.status === v], ['Expiry horizon', HORIZON, (r, v) => { const c = cutoffOf(r); const d = c && daysTo(c[0]); return d != null && d >= 0 && d <= +v; }]],
+    cols: [['User', r => esc(r.displayName) + `<br><span class="small muted">${esc(r.type)}</span>`], ['Employee link', r => ((L.emp(r.empId) || {}).empNo ? `<span class="mono">${esc(L.emp(r.empId).empNo)}</span>` : '<span class="muted">Not linked</span>')], ['Account period', r => `${fmtDate(r.activeFrom)} to ${r.activeTo ? fmtDate(r.activeTo) : 'open'}`], ['Block', r => r.blocked ? badge('Blocked') : '—'], ['HR status', r => (L.emp(r.empId) || {}).hrStatus ? badge(L.emp(r.empId).hrStatus) : '—'], ['HR last working date', r => fmtDate((L.emp(r.empId) || {}).lastWorkingDate) || '—'], ['Effective cutoff', r => { const c = cutoffOf(r); return c ? fmtDate(c[0]) + ' <span class="small muted">' + c[1] + '</span>' : '—'; }],
+      ['Sync status', r => { const e = L.emp(r.empId); if (!e) return '<span class="muted">Not applicable</span>'; const ev = (db.hrSyncEvents || []).filter(x => x.empId === e.id); const failed = ev.some(x => x.status === 'Failed'); const s = failed ? 'Failed' : e.hrAvailable === false ? 'HR unavailable' : (e.syncStatus || 'OK'); return `${badge(s === 'OK' ? 'Active' : 'Failure', s)}<br><span class="small muted">${esc(UI.fmtWhen(e.lastSync))}</span>`; }],
+      ['Deactivation outcome', r => r.status === 'Inactive' ? badge('Inactive', r.inactiveReason || 'Inactive') : r.blocked ? badge('Blocked') : badge(r.status)]] },
+  'RPT-13': { kind: 'config', rows: () => db.users.filter(u => (u.isDoctor || u.isNurse || u.isTech) && !u.blocked && u.status === 'Active' && userIn(u)),
+    filters: [['Entity', cOpt, (r, v) => usableOf(r).some(a => a.companyId === v)], ['Department', dOpt, (r, v) => usableOf(r).some(a => a.deptId === v)], ['Clinic', clOpt, (r, v) => usableOf(r).some(a => a.clinicId === v)], ['Classification', db.classifications.map(c => [c, c]), (r, v) => r.classification === v], ['Profile', [['isDoctor', 'Doctor'], ['isNurse', 'Nurse'], ['isTech', 'Technician'], ['mobileDisplay', 'On mobile app'], ['admitting', 'Admitting doctor']], (r, v) => !!r[v]]],
+    cols: [['Name', r => esc(r.displayName)], ['Classification', r => esc(r.classification)], ['Flags', r => [r.isDoctor && 'Doctor', r.isNurse && 'Nurse', r.isTech && 'Technician'].filter(Boolean).join(', ')], ['Admitting', r => r.admitting ? 'Yes' : 'No'], ['Mobile app', r => r.mobileDisplay ? 'Shown' : 'Hidden'], ['Languages', r => esc((r.languages || []).join(', '))], ['Services', r => esc((r.services || []).join(', ') || '—')], ['Education source', r => `<span class="small">${esc(r.empId ? (L.emp(r.empId) || {}).education : r.education)}</span><br><span class="small muted">${r.empId ? 'HR' : 'Non Employee'}</span>`]],
+    note: 'Blocked and inactive users are excluded from this operational view.' },
+  'RPT-14': { kind: 'config', rows: () => db.departments.filter(d => brIn(d.branchId)),
+    filters: [['Entity', cOpt, (r, v) => r.companyId === v], ['Department', dOpt, (r, v) => r.id === v], ['Type', uniq(db.departments.map(d => d.type)), (r, v) => r.type === v], ['Setting', [['OPD', 'OPD'], ['IPD', 'IPD']], (r, v) => r.settings.includes(v)], ['Mapping', [['bad', 'Missing or invalid'], ['ok', 'Complete']], (r, v) => (accIssues(r) > 0) === (v === 'bad')]],
+    cols: [['Department', r => `<span class="mono">${esc(r.code)}</span> ${esc(r.name)}<br><span class="small muted">${esc(L.company(r.companyId).code)} / ${esc(L.bName(r.branchId))}</span>`], ['Type', r => esc(r.type)], ...[['opdRev', 'OPD revenue'], ['opdExp', 'OPD expense'], ['ipdRev', 'IPD revenue'], ['ipdExp', 'IPD expense']].map(([k, l]) => [l, r => accCell(r, k)]), ['HOD', r => esc((L.emp(r.hodEmpId) || {}).name || '—')], ['Clinics', r => esc(r.clinicIds.map(L.clName).join(', ') || '—')]] },
+  'RPT-15': { kind: 'config', rows: () => db.users.filter(u => userIn(u) && db.assignments.some(a => a.userId === u.id && brIn(a.branchId))),
+    filters: [['User', uOpt, (r, v) => r.id === v], ['Entity', cOpt, (r, v) => db.assignments.some(a => a.userId === r.id && a.companyId === v)], ['Department', dOpt, (r, v) => db.assignments.some(a => a.userId === r.id && a.deptId === v)], ['Warehouse', wOpt, (r, v) => db.assignments.some(a => a.userId === r.id && a.warehouseId === v)], ['Clinic', clOpt, (r, v) => db.assignments.some(a => a.userId === r.id && a.clinicId === v)], ['Default state', [['ok', 'Valid default'], ['bad', 'Invalid or missing']], (r, v) => { const d = db.assignments.find(a => a.userId === r.id && a.isDefault); return (d && assignmentUsable(d).ok ? 'ok' : 'bad') === v; }]],
+    cols: [['User', r => esc(r.displayName)], ['Default context', r => { const d = db.assignments.find(a => a.userId === r.id && a.isDefault); return d ? esc(tupleText(d, true)) + (assignmentUsable(d).ok ? '' : ` <span class="badge b-err">${esc(assignmentUsable(d).why)}</span>`) : '<span class="badge b-warn">No default</span>'; }],
+      ['Roles by context', r => { const m = {}; db.assignments.filter(a => a.userId === r.id && a.status === 'Active' && brIn(a.branchId)).forEach(a => { const k = tupleText(a, true); (m[k] = m[k] || []).push(L.role(a.roleId).code); }); return Object.entries(m).map(([k, v]) => `<span class="small">${esc(k)}: <b>${esc(v.join(' + '))}</b></span>`).join('<br>') || '—'; }],
+      ['Associated users', r => { const x = db.associations.find(a => a.userId === r.id); return x ? esc(x.with.map(L.uName).join(', ')) : '—'; }], ['Default associated', r => { const x = db.associations.find(a => a.userId === r.id); if (!x || !x.defaultId) return '—'; const d = L.user(x.defaultId); return esc(d.displayName) + (d.blocked || d.status !== 'Active' ? ' <span class="badge b-err">Invalid</span>' : ''); }]] },
+  'RPT-16': { kind: 'event', rows: resetRows,
+    filters: [['Administrator', uniq(resetRows().map(r => r.admin)), (r, v) => r.admin === v], ['Target user', uniq(resetRows().map(r => r.target)), (r, v) => r.target === v], ['Outcome', ['Completed', 'Pending', 'Expired', 'Failed'].map(x => [x, x]), (r, v) => outcomeGroup(r.outcome) === v]],
+    cols: [['Request time', r => UI.fmtWhen(r.at)], ['Administrator', r => esc(r.admin)], ['Target user', r => `<span class="mono">${esc(r.target)}</span>`], ['Reason', r => esc(r.reason)], ['Channel', r => esc(mask(r.channel))], ['Outcome', r => badge(outcomeGroup(r.outcome) === 'Completed' ? 'Active' : outcomeGroup(r.outcome) === 'Pending' ? 'Pending' : 'Failure', r.outcome)]],
+    note: 'Never includes passwords, reset links or tokens.' },
+};
+function accIssue(r, k) { const id = r.acc[k]; if (id === 'NA') return ''; const a = L.account(id); if (!a) return 'Missing'; if (a.status !== 'Active') return 'Inactive'; if (a.companyId && a.companyId !== r.companyId) return 'Invalid: other company'; if (a.kind && a.kind !== (/Rev$/.test(k) ? 'Revenue' : 'Expense')) return 'Invalid: wrong type'; return ''; }
+function accIssues(r) { return ['opdRev', 'opdExp', 'ipdRev', 'ipdExp'].filter(k => accIssue(r, k)).length; }
+function accCell(r, k) { const id = r.acc[k]; if (id === 'NA') return '<span class="tag">N/A</span>'; const a = L.account(id); const why = accIssue(r, k); return (a ? `<span class="mono">${esc(a.code)}</span> ` : '') + (why ? `<span class="badge ${why === 'Missing' ? 'b-warn' : 'b-err'}">${esc(why)}</span>` : ''); }
+
+const d = DEF[rep.id];
+const isEvent = d.kind === 'event';
+const genAt = nowStamp();
+const defFrom = (() => { const x = new Date(today() + 'T00:00:00'); x.setDate(x.getDate() - 30); return x.toISOString().slice(0, 10); })();
+if (!canViewRep) { location.replace('access-denied.html'); }
+else if (page({ active: 'reports.html', opt: BASE, title: rep.name, crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Reports', 'reports.html'], [rep.id]], subtitle: esc(rep.purpose),
+  actions: `<span id="rpActions">${canExport ? `<button class="btn" id="csv">${icon('file-text')} CSV</button><button class="btn" id="xlsx">${icon('file-spreadsheet')} Excel (.xlsx)</button><button class="btn" id="pdf">${icon('printer')} Print / PDF</button>` : `<span class="small muted">${icon('lock')} Export not permitted for your role</span>`}</span>`,
+  body: `<div class="card" style="margin-bottom:14px"><div class="report-meta rp-meta">
+    <div><b>Report</b>${esc(rep.id)} · ${esc(rep.name)}</div><div><b>Generated by</b>${esc(me().displayName)} <span class="small muted">${esc(me().login)}</span></div><div><b>Generated at</b>${esc(fmtDate(genAt))} <span class="small muted">${esc(UI.tzLabel())}</span></div>
+    <div><b>${isEvent ? 'Period' : 'As of'}</b><span id="period"></span></div><div><b>Scope</b>${esc(SC.all ? 'All companies' : SC.label)}</div><div><b>Rows</b><span id="rowCount"></span></div></div>
+    <div class="card-pad small" id="applied" style="padding:10px 20px"></div></div>
+    ${SC.all ? '' : `<div class="banner info" style="margin-bottom:12px">${icon('shield')}<span>Rows, totals and lookups are limited to your scope: ${esc(SC.label)}.</span></div>`}
+    ${isEvent ? '' : `<div class="banner info" style="margin-bottom:12px">${icon('info')}<span>Current-state report. Historical reconstruction is not available in this prototype, so values reflect access as of the generation time above, not an earlier date.</span></div>`}
+    ${d.note ? `<div class="banner info" style="margin-bottom:12px">${icon('info')}<span>${esc(d.note)}</span></div>` : ''}
+    ${canExport ? `<div class="small muted rp-limit" id="limit"></div>` : ''}<div id="rt"></div>` })) {
+  audit('Report viewed', 'Report', { id: rep.id, label: rep.id + ' ' + rep.name }, [['Scope', '', SC.all ? 'All companies' : SC.label]]);   // REP-04
+  const range = () => ({ from: ($('#rFrom') || {}).value || '', to: ($('#rTo') || {}).value || '' });
+  const inRange = r => { if (!isEvent) return true; const { from, to } = range(); const day = String(r.at || '').slice(0, 10); return (!from || day >= from) && (!to || day <= to); };
+  const strip = h => { const x = document.createElement('div'); x.innerHTML = String(h).replace(/<br\s*\/?>/gi, ' · '); return x.textContent.replace(/\s+/g, ' ').trim(); };
+  const cols = d.cols.filter(c => !c[2]);                       // action columns are screen-only
+  const rowText = r => cols.map(c => strip(c[1](r))).join(' ');
+  let current = [], applied = [];
+  let t; t = table($('#rt'), {
+    searchPlaceholder: 'Search in report', search: rowText, pageSize: 15, emptyIcon: 'chart-column', empty: 'No rows match these filters',
+    toolbar: isEvent ? `<span class="rp-range"><label for="rFrom">From</label><input type="date" class="input" id="rFrom" value="${defFrom}" max="${today()}"><label for="rTo">To</label><input type="date" class="input" id="rTo" value="${today()}" max="${today()}"></span>` : '',
+    filters: d.filters.map(f => ({ label: f[0], options: f[1], test: f[2] })),
+    rows: () => d.rows().filter(inRange),
+    columns: d.cols.map(c => ({ label: c[0], render: c[1], cls: c[2] ? 'actions' : '' })),
+    afterDraw: (tb) => {
+      const s = t ? t.state : { q: '', filters: {} };
+      current = d.rows().filter(inRange).filter(r => (!s.q || rowText(r).toLowerCase().includes(s.q.toLowerCase())) && d.filters.every((f, i) => !s.filters[i] || f[2](r, s.filters[i])));
+      const { from, to } = range();
+      applied = d.filters.map((f, i) => s.filters[i] ? `${f[0]}: ${(f[1].find(o => o[0] === s.filters[i]) || [, s.filters[i]])[1]}` : null).filter(Boolean).concat(s.q ? [`Search: "${s.q}"`] : []);
+      if (isEvent) applied.unshift(`Date range: ${from ? fmtDate(from) : 'any'} to ${to ? fmtDate(to) : 'any'}`);
+      $('#applied').innerHTML = `<b>Filters used:</b> ${esc(applied.length ? applied.join(' · ') : 'None')}`;
+      $('#period').textContent = isEvent ? `${from ? fmtDate(from) : 'Any'} to ${to ? fmtDate(to) : 'Any'} (inclusive)` : UI.fmtWhen(genAt) + ' (current state)';
+      $('#rowCount').textContent = String(current.length);
+      const lim = $('#limit'); if (lim) lim.textContent = `Exports include all ${current.length} rows that match the filters, not just this page. Limit 50,000 rows; larger exports would be queued.`;
+      $$('[data-rev]', tb).forEach(b => b.addEventListener('click', () => markReviewed(b.dataset.rev)));
+    },
+  });
+  if (isEvent) ['rFrom', 'rTo'].forEach(id => $('#' + id).addEventListener('change', () => { const { from, to } = range(); if (from && to && to < from) { toast('The end date must be on or after the start date.', 'err'); $('#rTo').value = from; } t.redraw(); }));
+  t.redraw();
+  /* RPT-05: record a privileged access review on the source assignment. */
+  function markReviewed(id) {
+    const a = db.assignments.find(x => x.id === id); if (!a) return;
+    UI.confirm({ title: 'Mark this privileged access as reviewed?', tone: 'primary', body: `${esc(L.uName(a.userId))} · ${esc(L.role(a.roleId).code)} · ${esc(tupleText(a, true))}`, reason: true, confirm: 'Mark reviewed',
+      onConfirm: (reason) => {
+        if (!UI.guard('admin.security.mapping', 'edit', 'access review')) return;
+        if (!UI.scopeFor('admin.security.mapping', 'edit').branch(a.branchId)) { toast('This assignment is outside your administrative scope.', 'err'); return; }
+        const before = a.lastReviewedAt ? UI.fmtWhen(a.lastReviewedAt) + ' ' + a.lastReviewedBy : 'Never reviewed';
+        a.lastReviewedAt = nowStamp(); a.lastReviewedBy = me().displayName; save();
+        audit('Access reviewed', 'Access mapping', { id: a.id, label: `${L.user(a.userId).login} / ${tupleText(a, true)} / ${L.role(a.roleId).code}` }, [['Last review', before, UI.fmtWhen(a.lastReviewedAt) + ' ' + a.lastReviewedBy]], { reason });
+        toast('Review recorded'); t.redraw();
+      } });
+  }
+  function meta() { return [[`${rep.id} ${rep.name}`], [`Generated by: ${me().displayName} (${me().login})`], [`Generated at: ${fmtDate(genAt)} ${UI.tzLabel()}`], [isEvent ? `Period: ${$('#period').textContent}` : `As of: ${$('#period').textContent}`], [`Scope: ${SC.all ? 'All companies' : SC.label}`], [`Filters used: ${applied.length ? applied.join(' · ') : 'None'}`], [`Rows: ${current.length}`]]; }
+  /* REP-02, REP-04, 12-G1: export is permission-checked again at click time and always audited. */
+  function exportFile(kind) {
+    if (!UI.guard(BASE, 'print', rep.id + ' export')) return;
+    if (hasPer && !UI.guard(PER, 'print', rep.id + ' export')) return;
+    const header = cols.map(c => c[0]), body = current.map(r => cols.map(c => strip(c[1](r))));
+    const name = `${rep.id}_${today()}`;
+    if (kind === 'xlsx') Kit.xlsx(name, header, body, meta(), rep.id); else Kit.csv(name, header, body, meta());
+    audit('Report exported', 'Report', { id: rep.id, label: rep.id + ' ' + rep.name }, [['Format', '', kind === 'xlsx' ? 'Excel (.xlsx)' : 'CSV'], ['Rows', '', String(current.length)], ['Filters', '', applied.join(' · ') || 'None'], ['Scope', '', SC.all ? 'All companies' : SC.label]]);
+    toast(`${current.length} rows exported as ${kind === 'xlsx' ? 'Excel' : 'CSV'}. The export is recorded in the audit log.`);
+  }
+  if (canExport) {
+    $('#csv').addEventListener('click', () => exportFile('csv'));
+    $('#xlsx').addEventListener('click', () => exportFile('xlsx'));
+    $('#pdf').addEventListener('click', () => {
+      if (!UI.guard(BASE, 'print', rep.id + ' print')) return;
+      if (hasPer && !UI.guard(PER, 'print', rep.id + ' print')) return;
+      audit('Report printed', 'Report', { id: rep.id, label: rep.id + ' ' + rep.name }, [['Rows', '', String(current.length)], ['Filters', '', applied.join(' · ') || 'None']]);
+      const m = meta();
+      Kit.printDoc({ title: `${rep.id} ${rep.name}`, sub: rep.purpose, html: `<div style="font-size:11px;color:#444;margin-bottom:10px">${m.slice(1).map(x => esc(x[0])).join('<br>')}</div><table><thead><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${current.map(r => `<tr>${cols.map(c => `<td>${esc(strip(c[1](r)))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}">No rows match these filters.</td></tr>`}</tbody></table>` });
+    });
+  }
+}
+</script>
+</body>
+</html>

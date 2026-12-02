@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tibbi Orbit · Login, Home and Administration prototype</title>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+</head>
+<body>
+<main class="content" style="margin:0 auto;max-width:1240px">
+  <div class="hero" style="margin-bottom:18px">
+    <div class="row wrap" style="gap:16px">
+      <img src="assets/brand/app_icon.png" alt="" id="logo" style="width:52px;height:52px;border-radius:14px;background:#fff;padding:5px">
+      <div class="grow"><h1 id="ttl">Screen map</h1><p>Login, Home Page and Administration (HIS Functional Requirements v1.3). Every screen in this prototype with its FRD section.</p></div>
+      <div class="row wrap"><a class="btn lg" style="background:#fff;color:#16325C;border:0" href="login.html?demo=1" id="start"></a></div>
+    </div>
+    <div class="ctx-line" id="stats"></div>
+  </div>
+  <div class="grid g3" style="margin-bottom:18px">
+    <div class="card card-pad"><b>1. Sign in</b><div class="small muted" style="margin-top:4px">The button above opens the sign-in page with the prototype demo accounts. The normal sign-in page shows no account names.</div></div>
+    <div class="card card-pad"><b>2. Move around</b><div class="small muted" style="margin-top:4px">Home lists only the modules you may open. Administration lists only the screens and organizations in your scope. <span class="kbd">⌘K</span> searches permitted screens.</div></div>
+    <div class="card card-pad"><b>3. Start again</b><div class="small muted" style="margin-top:4px">Everything you change is kept in this browser. <button class="link-btn" id="reset">Reset demo data</button> restores the original data.</div></div>
+  </div>
+  <div class="card"><div class="card-head"><h3>Screens</h3><div class="actions"><span class="tag" id="cnt"></span></div></div>
+    <div class="table-wrap"><table class="tbl compact"><thead><tr><th style="width:200px">File</th><th>Screen</th><th style="width:260px">FRD v1.3 section</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <div class="small muted" style="margin:14px 2px">This demo covers FRD v1.3 only: login, home page and administration. Other modules are added one by one as the client delivers their FRDs; until then they appear only in the role and access catalogue (FRD 8A).</div>
+</main>
+<script>
+const { icon, esc, $, confirm, resetDb } = UI;
+$('#logo').src = UI.brandLogo();
+$('#ttl').textContent = UI.brandName() + ' · Screen map';
+$('#start').innerHTML = icon('log-in') + ' Open sign-in with demo accounts';
+$('#reset').addEventListener('click', () => confirm({ title: 'Reset demo data?', body: 'All changes are removed and you are signed out.', confirm: 'Reset', onConfirm: resetDb }));
+/* Only the pages that exist in this branch. Pages needing a record id open from their list. */
+const SCREENS = [
+  ['login.html', 'Sign in, first-login and forced password change, MFA, forgot password, reset link, no-access state', '2 Login screen (LOG-01 to LOG-09)', true],
+  ['context.html', 'Choose an authorized company, branch, department, clinic and warehouse', '1 Scope, 2 LOG-03, 3 HOM-04', false],
+  ['home.html', 'Greeting, active context, authorized modules, favourites, recent screens, my access, change password', '3 Home page (HOM-01 to HOM-09)', true],
+  ['access-denied.html', 'Shown when a screen is opened without permission', '3 HOM-05', true],
+  ['admin.html', 'Administration hub: permitted screens, scoped counts, pending approvals', '4 Shared administration (ADM), 11 approvals', true],
+  ['companies.html', 'Company and branch master', '5 Company and branch master (ORG)', true],
+  ['entity-rules.html', 'Entity Rule Screen: versioned rules with company and branch overrides', '6 Entity Rule Screen (RUL)', true],
+  ['departments.html', 'Department master and financial account mapping', '7 Department master, 7A account mapping (DEP)', true],
+  ['warehouses.html', 'Warehouse master', '7 Warehouse master (WH)', true],
+  ['roles.html', 'Role master', '8 Role master (ROL)', true],
+  ['role-editor.html', 'Role module, screen and action rights', '8, 8A Role rights (ROL)', false],
+  ['users.html', 'User master', '9 User master (USR)', true],
+  ['user.html', 'User profile: account, HR lifecycle, professional profile, associations', '9, 9A User profile (USR)', false],
+  ['access-mapping.html', 'User access mapping', '10 Access mapping (MAP)', true],
+  ['reports.html', 'Administration reports', '12 Reports (RPT)', true],
+  ['report.html', 'Report preview and export', '12, 13 Reports (RPT, REP)', false],
+  ['audit.html', 'Audit log', '4, 13 Audit (AUD)', true],
+  ['index.html', 'This screen map', '-', true],
+];
+$('#rows').innerHTML = SCREENS.map(r => `<tr data-f="${r[0]}"><td>${r[3] ? `<a class="mono small" href="${r[0]}">${esc(r[0])}</a>` : `<span class="mono small">${esc(r[0])}</span>`}</td><td class="small"><b>${esc(r[1])}</b>${r[3] ? '' : ' <span class="tag">opened from another screen</span>'}</td><td class="small muted">${esc(r[2])}</td></tr>`).join('');
+$('#cnt').textContent = SCREENS.length + ' screens';
+$('#stats').innerHTML = `<span>${icon('monitor')}${SCREENS.length} screens</span><span>${icon('user-cog')}${UI.db.users.length} staff accounts</span><span>${icon('shield-check')}Permission checked on every screen and action</span>`;
+// Hide any row whose page is not in this build.
+SCREENS.forEach(r => fetch(r[0], { method: 'HEAD' }).then(x => { if (!x.ok) { const tr = document.querySelector(`tr[data-f="${r[0]}"]`); tr && tr.remove(); } }).catch(() => {}));
+</script>
+</body>
+</html>
