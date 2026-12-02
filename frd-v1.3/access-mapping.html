@@ -4,74 +4,147 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Access Mapping · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=906551b404">
-<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script><script src="assets/mapping.js?v=906551b404"></script>
-<style>.am-why { display: inline-block; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.am-def { color: #F59E0B; display: inline-grid; } .am-def svg { fill: #F59E0B; width: 15px; height: 15px; }</style>
+<link rel="stylesheet" href="assets/styles.css?v=ec83cecd17">
+<script src="assets/icons.js?v=ec83cecd17"></script><script src="assets/data.js?v=ec83cecd17"></script><script src="assets/data-core.js?v=ec83cecd17"></script><script src="assets/data-settings.js?v=ec83cecd17"></script><script src="assets/i18n-ar.js?v=ec83cecd17"></script><script src="assets/i18n.js?v=ec83cecd17"></script><script src="assets/ui.js?v=ec83cecd17"></script><script src="assets/mapping.js?v=ec83cecd17"></script>
+<style>
+.am-notes { display: grid; gap: 8px; margin-bottom: 14px; }
+.am-notes:empty { display: none; }
+.am-notes .callout { padding: 9px 12px; align-items: center; }
+.am-notes .callout .ico { width: 16px; height: 16px; flex: none; }
+#list .tbl td { vertical-align: middle; }
+#list .tbl th:first-child, #list .tbl td:first-child { width: 34px; padding-inline-end: 0; }
+#list .tbl td.am-ctx { min-width: 190px; }
+#list .tbl td.am-role { max-width: 180px; }
+#list .tbl td.am-val { min-width: 120px; }
+#list .tbl td { padding-inline: 12px; }
+#list .tbl td.am-st-td { white-space: nowrap; }
+#list .tbl td.actions { width: 1%; white-space: nowrap; }
+.am-st { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.am-bulk { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--sel); color: var(--sel-ink); border-bottom: 1px solid var(--line); font-weight: 700; font-size: 13px; }
+.am-bulk .ico { width: 16px; height: 16px; }
+.fchip .ico { width: 13px; height: 13px; }
+#stats .st-l { white-space: normal; }
+.am-sep { width: 1px; height: 22px; background: var(--line-strong); margin: 0 4px; }
+</style>
 </head>
 <body>
 <script>
+/* Access Mapping (Section 10, 11). Rules live in assets/mapping.js: scope (FIX-A, MAP-01), validation (MAP-02, MAP-03),
+ * grant authority (ROL-03), maker-checker (11-AP), last administrator (ADM-11), bulk and copy (MAP-09), history (AUD-05). */
 const { db, save, $, $$, icon, esc, page, can, table, drawer, badge, L, toast, audit, me, nowStamp, uid, fmtDate, confirm, today, assignmentUsable, tupleText, ctxKey } = UI;
 const OPT = 'admin.security.mapping';
 const canAdd = can(OPT, 'add'), canCancel = can(OPT, 'cancel'), canEdit = can(OPT, 'edit'), canAudit = can('admin.reports.audit', 'view');
 const SC = Mapping.scope('view');
 const sel = new Set();
-function stateOf(a) { if (a.status !== 'Active') return ['Revoked', a.revokedAt ? 'Revoked' : 'Inactive']; const s = assignmentUsable(a); if (s.ok) return ['Active', a.to && a.to <= '2026-12-31' ? 'Active · ends ' + fmtDate(a.to) : 'Active']; if (a.from > Mapping.todayIn(a.branchId)) return ['Future', s.why]; return ['Inactive', s.why]; }
+const stateOf = a => Mapping.stateOf(a);
 /* FIX-A, MAP-01: rows, filters, KPIs and pickers are limited to the administrator's organizational scope. */
 const scoped = () => db.assignments.filter(a => SC.company(a.companyId) && SC.branch(a.branchId));
+const F = { q: '', quick: '', status: '', co: '', br: '', dp: '', role: '' };
+const usable = a => a.status === 'Active' && assignmentUsable(a).ok;
+const QUICK = {
+  usable: { label: 'Usable assignments', ico: 'circle-check', tone: 'ok', test: usable },
+  ending: { label: 'Ending in 30 days', ico: 'calendar-clock', tone: 'warn', test: a => usable(a) && !!a.to && Mapping.daysLeft(a) <= 30 },
+  future: { label: 'Not started', ico: 'hourglass', tone: 'info', test: a => a.status === 'Active' && a.from > Mapping.todayIn(a.branchId) },
+  pending: { label: 'Pending approval', ico: 'shield-alert', tone: 'violet', test: a => !!Mapping.pendingTouches(a.id) },
+  priv: { label: 'Privileged', ico: 'shield', tone: 'err', test: a => a.status === 'Active' && !!(L.role(a.roleId) || {}).privileged },
+};
+const STATUS = [['Active', 'Active'], ['Future', 'Future'], ['Inactive', 'Not usable'], ['Revoked', 'Revoked']];
+const cos = db.companies.filter(c => SC.company(c.id)), brs = db.branches.filter(b => SC.branch(b.id));
+const MENUS = [
+  { k: 'co', label: 'Company', all: 'All companies', opts: () => cos.map(c => [c.id, c.code + ' · ' + c.name]), test: (a, v) => a.companyId === v },
+  { k: 'br', label: 'Branch', all: 'All branches', opts: () => brs.filter(b => !F.co || b.companyId === F.co).map(b => [b.id, b.name]), test: (a, v) => a.branchId === v },
+  { k: 'role', label: 'Role', all: 'All roles', opts: () => db.roles.filter(r => r.scope === 'System' || SC.company(r.companyId)).map(r => [r.id, r.name]), test: (a, v) => a.roleId === v },
+  { k: 'dp', label: 'Department', all: 'All departments', opts: () => db.departments.filter(d => SC.branch(d.branchId) && (!F.br || d.branchId === F.br)).map(d => [d.id, d.name + ' (' + L.branch(d.branchId).code + ')']), test: (a, v) => a.deptId === v }];
+const menuFiltered = () => scoped().filter(a => MENUS.every(m => !F[m.k] || m.test(a, F[m.k])));
+const rowsNow = () => menuFiltered().filter(a => (!F.status || stateOf(a)[0] === F.status) && (!F.quick || QUICK[F.quick].test(a)));
+const searchText = a => [L.uName(a.userId), L.user(a.userId).login, L.rName(a.roleId), L.role(a.roleId).code, L.dName(a.deptId), L.bName(a.branchId), L.clName(a.clinicId), L.wName(a.warehouseId), a.grantor].join(' ');
+
 if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Access Mapping']],
-  subtitle: 'Who may work where, with which role. The default answer is deny: access exists only through an explicit, valid assignment.',
-  actions: `${canAudit ? `<button class="btn" id="hist">${icon('history')} Audit log</button>` : ''}<button class="btn" id="eff">${icon('eye')} Effective permissions</button>${canAdd ? `<button class="btn" id="copy">${icon('copy')} Copy from user</button><button class="btn primary" id="new">${icon('plus')} New assignment</button>` : ''}`,
-  body: `${SC.all ? '' : `<div class="banner info" style="margin-bottom:14px">${icon('shield')}<span>You see and change assignments only in your administrative scope: <b>${esc(SC.label)}</b>.</span></div>`}
-    ${UI.approvalRequired() ? `<div class="banner info" style="margin-bottom:14px">${icon('shield-check')}<span>Administrative change approval is on for this branch. Privileged grants and changes to privileged assignments need an independent approver.</span></div>` : ''}
-    <div class="grid g4" style="margin-bottom:16px" id="stats"></div><div id="appr"></div><div id="bulkBar"></div><div id="list"></div>` })) {
-  function stats() {
-    const rows = scoped(); const c = k => rows.filter(a => stateOf(a)[0] === k).length;
-    $('#stats').innerHTML = [['Active', 'ok', 'circle-check', 't-mint'], ['Future', 'info', 'calendar-days', 't-sky'], ['Inactive', 'warn', 'clock', 't-peach'], ['Revoked', 'neutral', 'ban', 't-lilac']].map(x => `<div class="card stat"><span class="tile ${x[3]}">${icon(x[2])}</span><div><b>${c(x[0])}</b><span>${x[0]} assignments</span></div></div>`).join('');
-    $('#bulkBar').innerHTML = sel.size ? `<div class="banner info" style="margin-bottom:12px;align-items:center">${icon('check')}<span class="grow">${sel.size} selected</span>${canCancel ? `<button class="btn sm danger" id="bulkRevoke">${icon('ban')} Revoke selected</button>` : ''}<button class="btn sm" id="bulkClear">Clear</button></div>` : '';
-    const br = $('#bulkRevoke'); if (br) br.addEventListener('click', bulkRevoke);
-    const bc = $('#bulkClear'); if (bc) bc.addEventListener('click', () => { sel.clear(); tbl.redraw(); stats(); });
-    Mapping.approvalsPanel($('#appr'), refresh);
+  subtitle: 'Who may work where, and with which role. Without a valid assignment there is no access.',
+  actions: `<button class="btn" id="eff">${icon('eye')} Effective permissions</button>${canAdd || canAudit ? `<button class="btn" id="more" aria-haspopup="menu">${icon('ellipsis')} More</button>` : ''}${canAdd ? `<button class="btn primary" id="new">${icon('plus')} Grant access</button>` : ''}`,
+  body: `<div class="am-notes">${SC.all ? '' : `<div class="callout info">${icon('shield')}<span>You see and change assignments in your scope only: <b>${esc(SC.label)}</b>.</span></div>`}${UI.approvalRequired() ? `<div class="callout info">${icon('shield-check')}<span>Change approval is on for this branch. Privileged grants and changes need an independent approver.</span></div>` : ''}</div>
+    <div class="stats" id="stats"></div><div id="appr"></div><div id="list"></div>` })) {
+
+  function drawStats() {
+    const rows = scoped();
+    $('#stats').innerHTML = Object.entries(QUICK).map(([k, q]) => { const n = k === 'pending' ? Mapping.visibleRequests().filter(c => c.status === 'Pending approval').length : rows.filter(q.test).length;
+      return `<button class="stat ${F.quick === k ? 'on' : ''}" data-q="${k}" aria-pressed="${F.quick === k}"><span class="st-ico ${q.tone}">${icon(q.ico)}</span><div style="min-width:0"><div class="st-v">${n}</div><div class="st-l">${esc(q.label)}</div></div></button>`; }).join('');
+    $$('[data-q]', $('#stats')).forEach(b => b.addEventListener('click', () => {
+      F.quick = F.quick === b.dataset.q ? '' : b.dataset.q; tbl.state.page = 1; refresh();
+      if (F.quick === 'pending') { const ap = $('#approvals'); if (ap) ap.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }));
   }
-  const cos = db.companies.filter(c => SC.company(c.id)), brs = db.branches.filter(b => SC.branch(b.id));
+  function drawChips() {
+    const base = menuFiltered().filter(a => !F.quick || QUICK[F.quick].test(a));
+    $('#amStatus').innerHTML = `<button class="fchip ${!F.status ? 'on' : ''}" data-s="" aria-pressed="${!F.status}">All <span class="n">${base.length}</span></button>` + STATUS.map(([v, l]) => `<button class="fchip ${F.status === v ? 'on' : ''}" data-s="${v}" aria-pressed="${F.status === v}">${l} <span class="n">${base.filter(a => stateOf(a)[0] === v).length}</span></button>`).join('');
+    $('#amMenus').innerHTML = MENUS.map(m => { const v = F[m.k], o = v && m.opts().find(x => x[0] === v); return `<button class="fchip ${v ? 'on' : ''}" id="amm_${m.k}" data-m="${m.k}" aria-haspopup="listbox">${esc(m.label)}${o ? `: ${esc(String(o[1]).split(' (')[0])}` : ''} ${icon('chevron-down')}</button>`; }).join('');
+    $$('[data-s]', $('#amStatus')).forEach(b => b.addEventListener('click', () => { F.status = b.dataset.s; tbl.state.page = 1; refresh(); }));
+    $$('[data-m]', $('#amMenus')).forEach(b => b.addEventListener('click', () => {
+      const m = MENUS.find(x => x.k === b.dataset.m);
+      const opts = m.opts().map(o => [o[0], o[1], scoped().filter(a => m.test(a, o[0])).length]);
+      Mapping.chipMenu(b, opts, F[m.k], v => { F[m.k] = v; if (m.k === 'co') { F.br = ''; F.dp = ''; } if (m.k === 'br') F.dp = ''; tbl.state.page = 1; refresh(); }, { allLabel: m.all });
+    }));
+    $('#amClear').style.display = (F.q || F.quick || F.status || MENUS.some(m => F[m.k])) ? '' : 'none';
+  }
+  function drawBulk() {
+    const host = $('#bulkBar');
+    host.innerHTML = sel.size ? `<div class="am-bulk">${icon('check-check')}<span class="grow">${sel.size} selected</span>${canCancel ? `<button class="btn sm danger" id="bulkRevoke">${icon('ban')} Revoke selected</button>` : ''}<button class="btn sm" id="bulkClear">Clear selection</button></div>` : '';
+    const br = $('#bulkRevoke'); if (br) br.addEventListener('click', bulkRevoke);
+    const bc = $('#bulkClear'); if (bc) bc.addEventListener('click', () => { sel.clear(); refresh(); });
+  }
+  const selectable = a => a.status === 'Active' && canCancel && Mapping.inScope(a, 'cancel');
   const tbl = table($('#list'), {
-    searchPlaceholder: 'Search user, role or department', search: a => L.uName(a.userId) + ' ' + L.user(a.userId).login + ' ' + L.rName(a.roleId) + ' ' + L.dName(a.deptId),
-    filters: [
-      { label: 'Company', options: cos.map(c => [c.id, c.code]), test: (a, v) => a.companyId === v },
-      { label: 'Branch', options: brs.map(b => [b.id, b.name]), test: (a, v) => a.branchId === v },
-      { label: 'Department', options: db.departments.filter(d => SC.branch(d.branchId)).map(d => [d.id, d.name + ' (' + L.branch(d.branchId).code + ')']), test: (a, v) => a.deptId === v },
-      { label: 'Role', options: db.roles.filter(r => r.scope === 'System' || SC.company(r.companyId)).map(r => [r.id, r.code]), test: (a, v) => a.roleId === v },
-      { label: 'State', options: ['Active', 'Future', 'Inactive', 'Revoked'].map(s => [s, s]), test: (a, v) => stateOf(a)[0] === v }],
-    rows: scoped, pageSize: 12,
+    rows: rowsNow, pageSize: 12, empty: 'No assignments match these filters', emptyIcon: 'key-round',
+    search: searchText,
+    onRow: a => Mapping.detail(a, refresh),
     columns: [
-      { label: '', render: a => a.status === 'Active' && canCancel && Mapping.inScope(a, 'cancel') ? `<input type="checkbox" class="tri" data-sel="${a.id}" ${sel.has(a.id) ? 'checked' : ''} aria-label="Select">` : '' },
-      { label: 'User', render: a => `<div class="row"><span class="avatar" style="width:30px;height:30px;font-size:11px">${UI.initials(L.uName(a.userId))}</span><div class="cell-main"><a href="user.html?id=${a.userId}&tab=access"><b>${esc(L.uName(a.userId))}</b></a><span class="mono">${esc(L.user(a.userId).login)}</span></div></div>`, sort: a => L.uName(a.userId) },
-      { label: 'Company · branch', render: a => `<b>${esc(L.company(a.companyId).code)}</b> · ${esc(L.bName(a.branchId))}`, sort: a => L.bName(a.branchId) },
-      { label: 'Department · clinic', render: a => `${esc(L.dName(a.deptId))}${a.clinicId ? `<br><span class="small muted">${esc(L.clName(a.clinicId))}</span>` : ''}` },
-      { label: 'Warehouse', render: a => a.warehouseId ? esc(L.wName(a.warehouseId)) : '<span class="muted">None</span>' },
-      { label: 'Role', render: a => `<b>${esc(L.rName(a.roleId))}</b>${L.role(a.roleId).privileged ? ' <span class="tag">Privileged</span>' : ''}`, sort: a => L.rName(a.roleId) },
-      { label: 'Validity', render: a => `<span class="small" style="white-space:nowrap">${fmtDate(a.from)}</span><br><span class="small muted" style="white-space:nowrap">to ${a.to ? fmtDate(a.to) : 'open'}</span>`, sort: a => a.from },
-      { label: 'State', render: a => { const s = stateOf(a); const p = Mapping.pendingTouches(a.id); return `<span class="row" style="gap:6px;flex-wrap:wrap">${badge(s[0], s[1])}${a.isDefault ? `<span class="am-def" title="Default context" aria-label="Default context">${icon('star')}</span>` : ''}${p ? `<span class="badge b-warn" title="${esc(p.no)}">Change pending</span>` : ''}</span>`; } },
-      { label: 'Granted by', render: a => `<span class="small">${esc(a.grantor)}${a.approvedBy ? `<br><span class="muted">Approved by ${esc(a.approvedBy)}</span>` : ''}<br><span class="muted am-why" title="${esc(a.reason)}">${esc(a.reason)}</span></span>` },
-      { label: '', cls: 'actions', render: a => `<button class="btn sm ghost" data-eff="${a.id}" title="Effective permissions" aria-label="Effective permissions">${icon('eye')}</button>${canAudit ? `<button class="btn sm ghost" data-h="${a.id}" title="History" aria-label="History">${icon('history')}</button>` : ''}${a.status === 'Active' && canEdit && Mapping.inScope(a, 'edit') ? `<button class="btn sm ghost" data-ed="${a.id}" title="Edit validity" aria-label="Edit validity">${icon('pencil')}</button>` : ''}${a.status === 'Active' && canCancel && Mapping.inScope(a, 'cancel') ? `<button class="btn sm ghost" data-rv="${a.id}" title="Revoke" aria-label="Revoke">${icon('ban')}</button>` : ''}${a.status !== 'Active' && canAdd && Mapping.inScope(a, 'add') ? `<button class="btn sm ghost" data-rg="${a.id}" title="Grant again as a new assignment (revoked assignments are never reactivated)" aria-label="Grant again">${icon('rotate-ccw')}</button>` : ''}` },
+      { label: '', render: a => selectable(a) ? `<input type="checkbox" data-sel="${a.id}" ${sel.has(a.id) ? 'checked' : ''} aria-label="Select">` : '' },
+      { label: 'User', render: a => `<div class="cell-user"><span class="avatar" translate="no">${esc(UI.initials(L.uName(a.userId)))}</span><div style="min-width:0"><b>${esc(L.uName(a.userId))}</b><span>${esc(L.user(a.userId).login)}</span></div></div>`, sort: a => L.uName(a.userId) },
+      { label: 'Context', cls: 'am-ctx', render: a => Mapping.ctxChips(a), sort: a => tupleText(a, true) },
+      { label: 'Role', cls: 'am-role', render: a => Mapping.rolePill(L.role(a.roleId)), sort: a => L.rName(a.roleId) },
+      { label: 'Validity', cls: 'am-val', render: a => Mapping.validity(a), sort: a => a.from },
+      { label: 'Status', render: a => { const p = Mapping.pendingTouches(a.id); return `<div class="am-st">${Mapping.statusBadge(a)}${a.isDefault ? `<span class="mx-star" title="Default context" aria-label="Default context">${icon('star')}</span>` : ''}${p ? `<span class="badge b-warn" title="${esc(p.no)}">Change pending</span>` : ''}</div>`; }, sort: a => stateOf(a)[1] },
+      { label: '', cls: 'actions', render: a => `<span class="row-acts">${a.status === 'Active' && canEdit && Mapping.inScope(a, 'edit') ? `<button class="btn sm ghost" data-ed="${a.id}" title="Edit validity" aria-label="Edit validity">${icon('pencil')}</button>` : ''}${selectable(a) ? `<button class="btn sm ghost" data-rv="${a.id}" title="Revoke" aria-label="Revoke">${icon('ban')}</button>` : ''}${a.status !== 'Active' && canAdd && Mapping.inScope(a, 'add') ? `<button class="btn sm ghost" data-rg="${a.id}" title="Grant again as a new assignment" aria-label="Grant again">${icon('rotate-ccw')}</button>` : ''}</span>` },
     ],
-    afterDraw: tb => {
+    afterDraw: (tb, slice) => {
       const find = id => db.assignments.find(a => a.id === id);
-      $$('[data-sel]', tb).forEach(c => c.addEventListener('change', () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); stats(); }));
+      $$('[data-sel]', tb).forEach(c => c.addEventListener('change', () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); drawBulk(); syncAll(slice); }));
       $$('[data-eff]', tb).forEach(b => b.addEventListener('click', () => { const a = find(b.dataset.eff); Mapping.effective(a.userId, a); }));
-      $$('[data-h]', tb).forEach(b => b.addEventListener('click', () => { const a = find(b.dataset.h); UI.historyDrawer(a.id, Mapping.labelOf(a)); }));
       $$('[data-ed]', tb).forEach(b => b.addEventListener('click', () => Mapping.assignmentDrawer(find(b.dataset.ed), null, refresh)));
       $$('[data-rv]', tb).forEach(b => b.addEventListener('click', () => Mapping.revoke(find(b.dataset.rv), refresh)));
       $$('[data-rg]', tb).forEach(b => b.addEventListener('click', () => { const a = find(b.dataset.rg); Mapping.assignmentDrawer(null, null, refresh, { userId: a.userId, companyId: a.companyId, branchId: a.branchId, deptId: a.deptId, clinicId: a.clinicId, warehouseId: a.warehouseId, roleId: a.roleId, from: Mapping.todayIn(a.branchId), to: '', isDefault: false }); }));
+      syncAll(slice);
     },
   });
-  function refresh() { sel.forEach(id => { const a = db.assignments.find(x => x.id === id); if (!a || a.status !== 'Active') sel.delete(id); }); tbl.redraw(); stats(); }
-  stats();
+  /* Replace the default filter bar with the Design v2 toolbar (search, status chips, filter menus). */
+  const bar = document.createElement('div'); bar.className = 'toolbar';
+  bar.innerHTML = `<div class="search">${icon('search')}<input class="input" id="amQ" placeholder="Search user, role or department" aria-label="Search assignments"></div><div class="fchips" id="amStatus"></div><span class="am-sep" aria-hidden="true"></span><div class="fchips" id="amMenus"></div><span class="grow"></span><button class="btn sm ghost" id="amClear" style="display:none">${icon('x')} Clear filters</button>`;
+  $('#list .filters').replaceWith(bar);
+  const bulk = document.createElement('div'); bulk.id = 'bulkBar'; bar.after(bulk);
+  /* Select-all for the rows on this page. */
+  const th0 = $('#list th[data-c="0"]'); th0.innerHTML = canCancel ? '<input type="checkbox" id="selAll" aria-label="Select all on this page">' : '';
+  function syncAll(slice) {
+    const all = $('#selAll'); if (!all) return; const ids = (slice || []).filter(selectable).map(a => a.id);
+    all.disabled = !ids.length; all.checked = ids.length > 0 && ids.every(id => sel.has(id)); all.indeterminate = !all.checked && ids.some(id => sel.has(id));
+    all.onchange = () => { ids.forEach(id => all.checked ? sel.add(id) : sel.delete(id)); drawBulk(); tbl.redraw(); };
+  }
+  /* Deep links from Home and Administration: ?status=usable|expiring|future|pending|privileged applies a quick filter. */
+  const ST_PARAM = { usable: 'usable', expiring: 'ending', ending: 'ending', future: 'future', pending: 'pending', privileged: 'priv', priv: 'priv' };
+  if (ST_PARAM[UI.param('status')]) F.quick = ST_PARAM[UI.param('status')];
+  let qT; $('#amQ').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => { F.q = $('#amQ').value.trim(); tbl.state.q = F.q; tbl.state.page = 1; refresh(); }, 150); });
+  $('#amClear').addEventListener('click', () => { Object.keys(F).forEach(k => F[k] = ''); $('#amQ').value = ''; tbl.state.q = ''; tbl.state.page = 1; refresh(); });
+
+  function refresh() {
+    sel.forEach(id => { const a = db.assignments.find(x => x.id === id); if (!a || a.status !== 'Active') sel.delete(id); });
+    drawStats(); drawChips(); drawBulk(); tbl.redraw();
+    Mapping.approvalsPanel($('#appr'), refresh);
+  }
+  refresh();
 
   /* MAP-09: bulk changes need a preview, confirmation and reason; atomic; revalidated at confirmation. */
   function bulkRevoke() {
     const list = Array.from(sel).map(id => db.assignments.find(a => a.id === id)).filter(Boolean);
-    confirm({ title: `Revoke ${list.length} assignments?`, wide: true, body: 'All rows are revoked together. If any row fails validation, nothing is changed.',
+    confirm({ title: `Revoke ${list.length} assignment${list.length === 1 ? '' : 's'}?`, wide: true, body: 'All rows are revoked together. If any row fails validation, nothing is changed.',
       impact: list.map(a => `${esc(L.uName(a.userId))}: ${esc(tupleText(a, true))} · ${esc(L.rName(a.roleId))}`), reason: true, confirm: `Revoke ${list.length}`,
       onConfirm: (reason) => {
         if (!UI.guard(OPT, 'cancel', 'bulk revocation')) return;
@@ -81,17 +154,19 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
         if (UI.simulatedFailure()) { UI.failure('The assignments were not revoked.', bulkRevoke); return; }
         const live = list.map(a => db.assignments.find(x => x.id === a.id) || a);
         live.forEach(a => { a.status = 'Inactive'; a.revokedAt = nowStamp(); a.revokedBy = me().displayName; a.revokeReason = reason; UI.stampEdit(a); audit('Assignment revoked', 'Access mapping', { id: a.id, label: Mapping.labelOf(a) }, [['Status', 'Active', 'Revoked']], { reason }); });
-        save(); sel.clear(); toast(`${list.length} assignments revoked`); refresh(); } });
+        save(); sel.clear(); toast(`${list.length} assignment${list.length === 1 ? '' : 's'} revoked`); refresh(); } });
   }
   /* MAP-09: copy from user. Preview, privileged and protected grants excluded, every row revalidated, one atomic save. */
   function copyFrom() {
     const srcUsers = db.users.filter(u => Mapping.userInScope(u, 'add') && db.assignments.some(a => a.userId === u.id && a.status === 'Active' && Mapping.inScope(a, 'add')));
     const tgtUsers = db.users.filter(u => u.status === 'Active' && !u.blocked && Mapping.userInScope(u, 'add'));
-    drawer({ title: 'Copy assignments from another user', sub: 'Preview every row first. Privileged and protected grants are excluded and every row is revalidated before one atomic save.', wide: true,
-      body: `<div class="form-grid"><div class="field"><label for="cS">Copy from<span class="req">*</span></label><select class="input" id="cS"><option value="">Select source user</option>${srcUsers.map(u => `<option value="${u.id}">${esc(u.displayName)}</option>`).join('')}</select></div>
+    const pickFirst = `<div class="empty" style="padding:24px 0">${icon('copy')}<b>Pick both users</b><span>The rows that would be copied appear here.</span></div>`;
+    drawer({ title: 'Copy access from another user', sub: 'Preview every row first. Privileged and protected roles are never copied.', wide: true,
+      body: `<div class="psec" style="padding-top:0"><div class="psec-h">${icon('users')} Users</div><div class="form-grid c2"><div class="field"><label for="cS">Copy from<span class="req">*</span></label><select class="input" id="cS"><option value="">Select source user</option>${srcUsers.map(u => `<option value="${u.id}">${esc(u.displayName)}</option>`).join('')}</select></div>
         <div class="field"><label for="cT">Copy to<span class="req">*</span></label><select class="input" id="cT"><option value="">Select target user</option>${tgtUsers.map(u => `<option value="${u.id}">${esc(u.displayName)}</option>`).join('')}</select><div class="hint">Only active, unblocked accounts in your scope.</div></div>
-        <div class="field">${UI.field({ id: 'cFrom', label: 'Effective from', type: 'date', value: today(), req: true })}</div><div class="field">${UI.field({ id: 'cReason', label: 'Reason', req: true })}</div></div><div id="cPrev" style="margin-top:14px"></div>`,
-      foot: `<span class="grow req-ref">MAP-09</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="cGo" disabled>Copy valid rows</button>`,
+        ${UI.field({ id: 'cFrom', label: 'Effective from', type: 'date', value: today(), req: true })}${UI.field({ id: 'cReason', label: 'Reason', req: true })}</div></div>
+        <div class="psec"><div class="psec-h">${icon('list-checks')} Preview</div><div id="cPrev">${pickFirst}</div></div>`,
+      foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="cGo" disabled>Copy valid rows</button>`,
       onMount: (el, close) => {
         let rows = [];
         const build = () => {
@@ -103,7 +178,7 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
             if (s === t) why = 'Same user';
             else if (!tu || tu.status !== 'Active' || tu.blocked) why = 'Target account is not active';
             else if (r.protected) why = 'Protected role excluded';
-            else if (r.privileged) why = 'Privileged grant excluded';
+            else if (r.privileged) why = 'Privileged role excluded';
             else if (!Mapping.inScope(a, 'add')) why = 'Outside your scope';
             else { const e = Mapping.validate(n, { act: 'add' }); if (Object.keys(e).length) why = Object.values(e)[0]; }
             out.push({ a, why });
@@ -114,8 +189,10 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
         const prev = () => {
           rows = build(); const s = $('#cS', el).value, t = $('#cT', el).value;
           const ok = rows.filter(r => !r.why);
-          $('#cPrev', el).innerHTML = rows.length ? `<div class="card"><table class="tbl"><thead><tr><th>Context</th><th>Role</th><th>Result</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(tupleText(r.a, true))}</td><td>${esc(L.rName(r.a.roleId))}</td><td>${r.why ? badge('Failure', r.why) : badge('Active', 'Will be copied')}</td></tr>`).join('')}</tbody></table></div><div class="small muted" style="margin-top:8px">${ok.length} of ${rows.length} rows can be copied. Excluded rows are not copied.</div>` : (s && t ? '<div class="muted">The source has no active assignments.</div>' : '');
+          $('#cPrev', el).innerHTML = rows.length ? `<div class="card"><table class="tbl"><thead><tr><th>Context</th><th>Role</th><th>Result</th></tr></thead><tbody>${rows.map(r => `<tr><td>${Mapping.ctxChips(r.a)}</td><td>${Mapping.rolePill(L.role(r.a.roleId))}</td><td>${r.why ? `<span class="badge b-err">${esc(r.why)}</span>` : '<span class="badge b-ok">Will be copied</span>'}</td></tr>`).join('')}</tbody></table></div><div class="small muted" style="margin-top:8px">${ok.length} of ${rows.length} rows can be copied. Excluded rows are not copied.</div>`
+            : (s && t ? `<div class="empty" style="padding:24px 0">${icon('copy')}<b>Nothing to copy</b><span>The source user has no active assignments.</span></div>` : pickFirst);
           $('#cGo', el).disabled = !ok.length || !$('#cReason', el).value.trim() || !$('#cFrom', el).value;
+          $('#cGo', el).textContent = ok.length ? `Copy ${ok.length} row${ok.length === 1 ? '' : 's'}` : 'Copy valid rows';
         };
         ['cS', 'cT', 'cFrom'].forEach(id => $('#' + id, el).addEventListener('change', prev)); $('#cReason', el).addEventListener('input', prev);
         $('#cGo', el).addEventListener('click', () => {
@@ -125,19 +202,19 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
           if (UI.simulatedFailure()) { UI.failure('The assignments were not copied.', () => $('#cGo', el).click()); return; }
           const t = $('#cT', el).value; const reason = $('#cReason', el).value.trim(); const from = $('#cFrom', el).value; const ok = rows.filter(r => !r.why);
           ok.forEach(({ a }) => { const n = UI.stampNew(Object.assign({}, a, { id: uid('as'), userId: t, from, to: '', isDefault: false, grantor: me().displayName, reason: 'Copied from ' + L.user(a.userId).login + ': ' + reason, at: nowStamp() })); delete n.revokedAt; delete n.approvedBy; delete n.approvedAt; db.assignments.push(n); audit('Assignment granted', 'Access mapping', { id: n.id, label: Mapping.labelOf(n) }, [['Copied from', '', L.user(a.userId).login], ['Effective from', '', from]], { reason }); });
-          save(); UI.clearDirty(); close(); toast(`${ok.length} assignments copied`); refresh(); });
+          save(); UI.clearDirty(); close(); toast(`${ok.length} assignment${ok.length === 1 ? '' : 's'} copied`); refresh(); });
       } });
   }
   function effPick() {
     let uidSel = '';
     const users = db.users.filter(u => Mapping.userInScope(u, 'view'));
-    drawer({ title: 'Effective permissions', sub: 'See exactly what a user can do in one context, and which role gives each right.',
-      body: `<div class="field"><label for="eU">User</label><select class="input" id="eU"><option value="">Select user</option>${users.map(u => `<option value="${u.id}">${esc(u.displayName)}</option>`).join('')}</select></div><div id="eCtx" style="margin-top:14px"><div class="empty" style="padding:28px 0">${icon('user-search')}<b>Choose a user</b><span>Then pick one of their contexts to see every screen and action they can use there.</span></div></div>`,
+    drawer({ title: 'Effective permissions', sub: 'See what a user can do in one context, and which role gives each right.',
+      body: `<div class="field"><label for="eU">User</label><select class="input" id="eU"><option value="">Select user</option>${users.map(u => `<option value="${u.id}">${esc(u.displayName)}</option>`).join('')}</select></div><div id="eCtx" style="margin-top:14px"><div class="empty" style="padding:28px 0">${icon('user-search')}<b>Choose a user</b><span>Then pick one of their contexts.</span></div></div>`,
       foot: `<button class="btn" data-close>Close</button><button class="btn primary" id="eGo" disabled>Show permissions</button>`,
       onMount: (el, close) => {
         $('#eU', el).addEventListener('change', () => { uidSel = $('#eU', el).value; const host = $('#eCtx', el);
           const ctxs = db.assignments.filter(a => a.userId === uidSel && Mapping.inScope(a, 'view'));
-          host.innerHTML = ctxs.length ? `<div class="field"><label for="eC">Context</label><select class="input" id="eC">${Array.from(new Map(ctxs.map(a => [ctxKey(a), a])).values()).map(a => `<option value="${a.id}">${esc(tupleText(a))}</option>`).join('')}</select></div>` : '<div class="muted">This user has no assignments in your scope.</div>';
+          host.innerHTML = ctxs.length ? `<div class="field"><label for="eC">Context</label><select class="input" id="eC">${Array.from(new Map(ctxs.map(a => [ctxKey(a), a])).values()).map(a => `<option value="${a.id}">${esc(tupleText(a))}</option>`).join('')}</select></div>` : `<div class="empty" style="padding:24px 0">${icon('key-round')}<b>No assignments in your scope</b></div>`;
           $('#eGo', el).disabled = !ctxs.length; });
         $('#eGo', el).addEventListener('click', () => { const a = db.assignments.find(x => x.id === $('#eC', el).value); close(); Mapping.effective(uidSel, a); });
       } });
@@ -149,13 +226,28 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
     const ev = db.audit.filter(e => (e.entity === 'Access mapping' || (e.entity === 'Approval' && ids.has(e.recordId))) && (SC.all || ids.has(e.recordId))).slice(0, 80);
     audit('Audit viewed', 'Access mapping', { id: 'screen', label: 'Access Mapping screen history' }, [['Events', '', String(ev.length)]]);
     drawer({ title: 'Access Mapping history', sub: 'Read-only audit trail for assignments in your scope. Times in ' + esc(UI.tzLabel()) + '.', wide: true,
-      body: ev.length ? `<div class="timeline">${ev.map(e => `<div class="tl-item"><b>${esc(e.action)}</b> ${badge(e.outcome)}<div class="meta">${UI.fmtWhen(e.at)} · ${esc(e.actor)} · ${esc(e.record)} · <span class="mono">${esc(e.id)}</span></div>${e.reason ? `<div class="small" style="margin-top:4px">Reason: ${esc(e.reason)}</div>` : ''}${e.changes.length ? `<div class="diff" style="margin-top:8px"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${e.changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1] || '(empty)')}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>` : ''}</div>`).join('')}</div>`
+      body: ev.length ? `<div class="timeline">${ev.map(e => `<div class="tl-item ${e.outcome === 'Success' ? 'ok' : e.outcome === 'Denied' || e.outcome === 'Failure' ? 'err' : ''}"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(e.action)}</b>${e.outcome !== 'Success' ? badge(e.outcome) : ''}</div><div class="small muted" style="margin-top:2px">${UI.fmtWhen(e.at)} · ${esc(e.actor)} · ${esc(e.record)}</div>${e.reason ? `<div class="small" style="margin-top:4px">Reason: ${esc(e.reason)}</div>` : ''}${e.changes.length ? `<div class="diff" style="margin-top:8px"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${e.changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1] || '(empty)')}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>` : ''}</div>`).join('')}</div>`
         : `<div class="empty">${icon('history')}<b>No history yet</b></div>` });
   }
+  function moreMenu(btn) {
+    const old = $('.menu.am-more'); if (old) { old.remove(); return; }
+    const m = document.createElement('div'); m.className = 'menu am-more'; m.setAttribute('role', 'menu'); m.style.position = 'fixed';
+    m.innerHTML = `${canAdd ? `<button type="button" role="menuitem" data-mi="copy">${icon('copy')} Copy access from another user</button>` : ''}${canAudit ? `<button type="button" role="menuitem" data-mi="hist">${icon('history')} Access Mapping history</button>` : ''}`;
+    document.body.appendChild(m);
+    const r = btn.getBoundingClientRect(); m.style.top = (r.bottom + 6) + 'px';
+    if (document.documentElement.dir === 'rtl') m.style.left = Math.max(8, r.left) + 'px'; else m.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+    const close = () => { m.remove(); document.removeEventListener('mousedown', out); document.removeEventListener('keydown', key); };
+    const out = e => { if (!m.contains(e.target) && !btn.contains(e.target)) close(); };
+    const key = e => { if (e.key === 'Escape') { close(); btn.focus(); } };
+    setTimeout(() => { document.addEventListener('mousedown', out); document.addEventListener('keydown', key); }, 0);
+    $$('[data-mi]', m).forEach(b => b.addEventListener('click', () => { close(); b.dataset.mi === 'copy' ? copyFrom() : screenHistory(); }));
+    const f = $('button', m); f && f.focus();
+  }
   $('#eff').addEventListener('click', effPick);
-  const h = $('#hist'); if (h) h.addEventListener('click', screenHistory);
+  const mo = $('#more'); if (mo) mo.addEventListener('click', () => moreMenu(mo));
   const n = $('#new'); if (n) n.addEventListener('click', () => Mapping.assignmentDrawer(null, null, refresh));
-  const c = $('#copy'); if (c) c.addEventListener('click', copyFrom);
+  /* ?new=1 opens the Grant access panel when the user may grant. */
+  if (UI.param('new') === '1') { if (canAdd) Mapping.assignmentDrawer(null, null, refresh); else toast('You do not have permission to grant access.', 'err'); }
 }
 </script>
 </body>

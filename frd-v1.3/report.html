@@ -4,22 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Report · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=906551b404">
-<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script><script src="assets/kit.js?v=906551b404"></script>
+<link rel="stylesheet" href="assets/styles.css?v=ec83cecd17">
+<script src="assets/icons.js?v=ec83cecd17"></script><script src="assets/data.js?v=ec83cecd17"></script><script src="assets/data-core.js?v=ec83cecd17"></script><script src="assets/data-settings.js?v=ec83cecd17"></script><script src="assets/i18n-ar.js?v=ec83cecd17"></script><script src="assets/i18n.js?v=ec83cecd17"></script><script src="assets/ui.js?v=ec83cecd17"></script><script src="assets/kit.js?v=ec83cecd17"></script>
 <style>
-.rp-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.rp-meta > div { min-width: 0; overflow-wrap: anywhere; }
-.rp-range { display: inline-flex; align-items: center; gap: 6px; }
-.rp-range .input { height: 34px; width: 150px; }
-.rp-range label { font-size: 12px; color: var(--mute); }
-.rp-limit { margin: 0 0 12px; }
-@media (max-width: 900px) { .rp-meta { grid-template-columns: 1fr 1fr; } }
-@media print { .filters, .pager, .crumbs, #rpActions, .banner { display: none !important; } }
+.rp-strip { margin-bottom: 12px; }
+.rp-kv { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rp-kv > div { padding: 14px 16px; min-width: 0; border-inline-start: 1px solid var(--line); }
+.rp-kv > div:first-child { border-inline-start: 0; }
+.rp-kv .k { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--mute); margin-bottom: 4px; }
+.rp-kv .k .ico { width: 13px; height: 13px; }
+.rp-kv .v { font-weight: 700; overflow-wrap: anywhere; }
+.rp-applied { padding: 10px 16px; border-top: 1px solid var(--line); color: var(--sub); }
+.rp-notes { display: grid; gap: 8px; margin-bottom: 12px; }
+.rp-notes:empty { display: none; }
+.rp-notes .callout { align-items: center; padding: 9px 12px; }
+.rp-notes .callout .ico { width: 16px; height: 16px; flex: none; }
+.rp-dates { padding-top: 10px; }
+.rp-range { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rp-range .input { height: 32px; width: 150px; }
+.rp-range label { font-size: 12px; color: var(--mute); font-weight: 700; }
+.rp-limit { margin-top: 10px; }
+.fchip .ico { width: 13px; height: 13px; }
+#rt .tbl td { white-space: normal; overflow-wrap: anywhere; }
+#rt .tbl th { white-space: normal; }
+#rpActions .btn:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 1100px) { .rp-kv { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media print {
+  .toolbar, .rp-notes, .rp-limit, #rpActions, .crumbs, .toasts { display: none !important; }
+  .rp-kv { grid-template-columns: repeat(5, 1fr); }
+  .table-wrap { overflow: visible !important; }
+  .tbl th { position: static; }
+  .tbl td, .tbl th { padding: 6px 8px; font-size: 11px; }
+}
 </style>
 </head>
 <body>
 <script>
-const { db, $, $$, icon, esc, page, can, table, badge, L, toast, audit, me, nowStamp, fmtDate, today, assignmentUsable, tupleText, save } = UI;
+const { db, $, $$, icon, esc, page, can, table, drawer, badge, L, toast, audit, me, nowStamp, fmtDate, today, assignmentUsable, tupleText, save } = UI;
 const rep = db.reports.find(r => r.id === UI.param('id')) || db.reports[0];
 const BASE = 'admin.reports.view';
 /* 12-G1: one permission per report and per export when the catalogue defines it (admin.reports.rpt03 ...),
@@ -147,45 +168,106 @@ function accCell(r, k) { const id = r.acc[k]; if (id === 'NA') return '<span cla
 const d = DEF[rep.id];
 const isEvent = d.kind === 'event';
 const genAt = nowStamp();
-const defFrom = (() => { const x = new Date(today() + 'T00:00:00'); x.setDate(x.getDate() - 30); return x.toISOString().slice(0, 10); })();
+const ymd = x => { const p = v => String(v).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`; };
+const back = n => { const x = new Date(today() + 'T00:00:00'); x.setDate(x.getDate() - n); return ymd(x); };
+const defFrom = back(30);
+const PRESETS = [['0', 'Today'], ['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['', 'Custom']];
+/* The first filters are quick chips; the rest live under "More filters". */
+const QUICKN = isEvent ? 2 : 3;
+const blocked = `title="Your role cannot export this report" disabled`;
 if (!canViewRep) { location.replace('access-denied.html'); }
-else if (page({ active: 'reports.html', opt: BASE, title: rep.name, crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Reports', 'reports.html'], [rep.id]], subtitle: esc(rep.purpose),
-  actions: `<span id="rpActions">${canExport ? `<button class="btn" id="csv">${icon('file-text')} CSV</button><button class="btn" id="xlsx">${icon('file-spreadsheet')} Excel (.xlsx)</button><button class="btn" id="pdf">${icon('printer')} Print / PDF</button>` : `<span class="small muted">${icon('lock')} Export not permitted for your role</span>`}</span>`,
-  body: `<div class="card" style="margin-bottom:14px"><div class="report-meta rp-meta">
-    <div><b>Report</b>${esc(rep.id)} · ${esc(rep.name)}</div><div><b>Generated by</b>${esc(me().displayName)} <span class="small muted">${esc(me().login)}</span></div><div><b>Generated at</b>${esc(fmtDate(genAt))} <span class="small muted">${esc(UI.tzLabel())}</span></div>
-    <div><b>${isEvent ? 'Period' : 'As of'}</b><span id="period"></span></div><div><b>Scope</b>${esc(SC.all ? 'All companies' : SC.label)}</div><div><b>Rows</b><span id="rowCount"></span></div></div>
-    <div class="card-pad small" id="applied" style="padding:10px 20px"></div></div>
-    ${SC.all ? '' : `<div class="banner info" style="margin-bottom:12px">${icon('shield')}<span>Rows, totals and lookups are limited to your scope: ${esc(SC.label)}.</span></div>`}
-    ${isEvent ? '' : `<div class="banner info" style="margin-bottom:12px">${icon('info')}<span>Current-state report. Historical reconstruction is not available in this prototype, so values reflect access as of the generation time above, not an earlier date.</span></div>`}
-    ${d.note ? `<div class="banner info" style="margin-bottom:12px">${icon('info')}<span>${esc(d.note)}</span></div>` : ''}
-    ${canExport ? `<div class="small muted rp-limit" id="limit"></div>` : ''}<div id="rt"></div>` })) {
+else if (page({ active: 'reports.html', opt: BASE, title: rep.name, crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Reports', 'reports.html'], [rep.name]], subtitle: esc(rep.purpose),
+  actions: `<span id="rpActions" class="row" style="gap:8px;flex-wrap:wrap">${canExport ? '' : `<span class="tag">${icon('lock')} Export not permitted</span>`}<button class="btn" id="csv" ${canExport ? '' : blocked}>${icon('file-text')} CSV</button><button class="btn" id="xlsx" ${canExport ? '' : blocked}>${icon('file-spreadsheet')} Excel</button><button class="btn" id="pdf" ${canExport ? '' : blocked}>${icon('printer')} Print</button></span>`,
+  body: `<div class="card rp-strip"><div class="rp-kv">
+      <div><div class="k">${icon('user')} Generated by</div><div class="v">${esc(me().displayName)} <span class="xs muted">${esc(me().login)}</span></div></div>
+      <div><div class="k">${icon('clock')} Generated at</div><div class="v">${esc(fmtDate(genAt))} <span class="xs muted">${esc(UI.tzLabel())}</span></div></div>
+      <div><div class="k">${icon('shield')} Scope</div><div class="v">${esc(SC.all ? 'All companies' : SC.label)}</div></div>
+      <div><div class="k">${icon(isEvent ? 'calendar-range' : 'camera')} ${isEvent ? 'Period' : 'As of'}</div><div class="v" id="period"></div></div>
+      <div><div class="k">${icon('rows-3')} Rows</div><div class="v" id="rowCount"></div></div></div>
+      <div class="rp-applied small" id="applied"></div></div>
+    <div class="rp-notes">${isEvent ? '' : `<div class="callout info">${icon('info')}<span>Current-state report. Values reflect access at the generation time above; earlier dates cannot be reconstructed in this prototype.</span></div>`}
+    ${d.note ? `<div class="callout info">${icon('info')}<span>${esc(d.note)}</span></div>` : ''}</div>
+    <div id="rt"></div>${canExport ? `<div class="xs muted rp-limit" id="limit"></div>` : ''}` })) {
   audit('Report viewed', 'Report', { id: rep.id, label: rep.id + ' ' + rep.name }, [['Scope', '', SC.all ? 'All companies' : SC.label]]);   // REP-04
+  const F = {}; let preset = isEvent ? '30' : '';
   const range = () => ({ from: ($('#rFrom') || {}).value || '', to: ($('#rTo') || {}).value || '' });
   const inRange = r => { if (!isEvent) return true; const { from, to } = range(); const day = String(r.at || '').slice(0, 10); return (!from || day >= from) && (!to || day <= to); };
   const strip = h => { const x = document.createElement('div'); x.innerHTML = String(h).replace(/<br\s*\/?>/gi, ' · '); return x.textContent.replace(/\s+/g, ' ').trim(); };
   const cols = d.cols.filter(c => !c[2]);                       // action columns are screen-only
   const rowText = r => cols.map(c => strip(c[1](r))).join(' ');
+  const filtered = () => d.rows().filter(inRange).filter(r => d.filters.every((f, i) => !F[i] || f[2](r, F[i])));
   let current = [], applied = [];
   let t; t = table($('#rt'), {
-    searchPlaceholder: 'Search in report', search: rowText, pageSize: 15, emptyIcon: 'chart-column', empty: 'No rows match these filters',
-    toolbar: isEvent ? `<span class="rp-range"><label for="rFrom">From</label><input type="date" class="input" id="rFrom" value="${defFrom}" max="${today()}"><label for="rTo">To</label><input type="date" class="input" id="rTo" value="${today()}" max="${today()}"></span>` : '',
-    filters: d.filters.map(f => ({ label: f[0], options: f[1], test: f[2] })),
-    rows: () => d.rows().filter(inRange),
+    search: rowText, pageSize: 15, emptyIcon: 'chart-column', empty: 'No rows match these filters',
+    rows: filtered,
     columns: d.cols.map(c => ({ label: c[0], render: c[1], cls: c[2] ? 'actions' : '' })),
     afterDraw: (tb) => {
-      const s = t ? t.state : { q: '', filters: {} };
-      current = d.rows().filter(inRange).filter(r => (!s.q || rowText(r).toLowerCase().includes(s.q.toLowerCase())) && d.filters.every((f, i) => !s.filters[i] || f[2](r, s.filters[i])));
+      const s = t ? t.state : { q: '' };
+      current = filtered().filter(r => !s.q || rowText(r).toLowerCase().includes(s.q.toLowerCase()));
       const { from, to } = range();
-      applied = d.filters.map((f, i) => s.filters[i] ? `${f[0]}: ${(f[1].find(o => o[0] === s.filters[i]) || [, s.filters[i]])[1]}` : null).filter(Boolean).concat(s.q ? [`Search: "${s.q}"`] : []);
+      applied = d.filters.map((f, i) => F[i] ? `${f[0]}: ${(f[1].find(o => o[0] === F[i]) || [, F[i]])[1]}` : null).filter(Boolean).concat(s.q ? [`Search: "${s.q}"`] : []);
       if (isEvent) applied.unshift(`Date range: ${from ? fmtDate(from) : 'any'} to ${to ? fmtDate(to) : 'any'}`);
       $('#applied').innerHTML = `<b>Filters used:</b> ${esc(applied.length ? applied.join(' · ') : 'None')}`;
-      $('#period').textContent = isEvent ? `${from ? fmtDate(from) : 'Any'} to ${to ? fmtDate(to) : 'Any'} (inclusive)` : UI.fmtWhen(genAt) + ' (current state)';
+      $('#period').textContent = isEvent ? `${from ? fmtDate(from) : 'Any'} to ${to ? fmtDate(to) : 'Any'}` : UI.fmtWhen(genAt);
       $('#rowCount').textContent = String(current.length);
-      const lim = $('#limit'); if (lim) lim.textContent = `Exports include all ${current.length} rows that match the filters, not just this page. Limit 50,000 rows; larger exports would be queued.`;
+      const lim = $('#limit'); if (lim) lim.textContent = `Exports include all ${current.length} matching rows, not just this page. Up to 50,000 rows; larger exports would be queued.`;
       $$('[data-rev]', tb).forEach(b => b.addEventListener('click', () => markReviewed(b.dataset.rev)));
+      drawChips();
     },
   });
-  if (isEvent) ['rFrom', 'rTo'].forEach(id => $('#' + id).addEventListener('change', () => { const { from, to } = range(); if (from && to && to < from) { toast('The end date must be on or after the start date.', 'err'); $('#rTo').value = from; } t.redraw(); }));
+  /* Design v2 toolbar: search, quick filter chips, more filters, and the date range for event reports. */
+  const bar = document.createElement('div');
+  bar.innerHTML = `<div class="toolbar"><div class="search">${icon('search')}<input class="input" id="rpQ" placeholder="Search in report" aria-label="Search in report"></div><div class="fchips" id="rpChips"></div>${d.filters.length > QUICKN ? `<button class="fchip" id="rpMore">${icon('sliders-horizontal')} More filters <span class="n" id="rpMoreN" style="display:none"></span></button>` : ''}<span class="grow"></span><button class="btn sm ghost" id="rpClear" style="display:none">${icon('x')} Clear filters</button></div>
+    ${isEvent ? `<div class="toolbar rp-dates"><span class="xs muted" style="font-weight:700">Period</span><div class="presets" id="rpPre">${PRESETS.map(p => `<button type="button" data-p="${p[0]}" class="${preset === p[0] ? 'on' : ''}" aria-pressed="${preset === p[0]}">${p[1]}</button>`).join('')}</div><span class="rp-range"><label for="rFrom">From</label><input type="date" class="input" id="rFrom" value="${defFrom}" max="${today()}"><label for="rTo">To</label><input type="date" class="input" id="rTo" value="${today()}" max="${today()}"></span></div>` : ''}`;
+  $('#rt .filters').replaceWith(...bar.children);
+  function drawChips() {
+    const host = $('#rpChips'); if (!host) return;
+    host.innerHTML = d.filters.slice(0, QUICKN).map((f, i) => { const o = F[i] && f[1].find(x => x[0] === F[i]); return `<button class="fchip ${F[i] ? 'on' : ''}" id="rpc_${i}" data-fi="${i}" aria-haspopup="listbox">${esc(f[0])}${o ? ': ' + esc(String(o[1]).split(' · ')[0]) : ''} ${icon('chevron-down')}</button>`; }).join('');
+    $$('[data-fi]', host).forEach(b => b.addEventListener('click', () => { const i = +b.dataset.fi; chipMenu(b, d.filters[i][1], F[i] || '', v => { F[i] = v; t.state.page = 1; t.redraw(); }, 'All'); }));
+    const extra = d.filters.slice(QUICKN).filter((f, j) => F[j + QUICKN]).length, n = $('#rpMoreN');
+    if (n) { n.textContent = extra; n.style.display = extra ? '' : 'none'; $('#rpMore').classList.toggle('on', !!extra); }
+    $('#rpClear').style.display = Object.values(F).some(Boolean) || t.state.q ? '' : 'none';
+  }
+  function moreFilters() {
+    const rest = d.filters.map((f, i) => [f, i]).slice(QUICKN);
+    drawer({ title: 'More filters', sub: esc(rep.name), narrow: true,
+      body: `<div class="form-grid">${rest.map(([f, i]) => `<div class="field full"><label for="mf_${i}">${esc(f[0])}</label><select class="input" id="mf_${i}"><option value="">All</option>${f[1].map(o => `<option value="${esc(o[0])}" ${F[i] === o[0] ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></div>`).join('')}</div>`,
+      foot: `<button class="btn" id="mfReset">Reset</button><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="mfApply">Apply filters</button>`,
+      onMount: (el, close) => {
+        $('#mfReset', el).addEventListener('click', () => rest.forEach(([f, i]) => { $('#mf_' + i, el).value = ''; }));
+        $('#mfApply', el).addEventListener('click', () => { rest.forEach(([f, i]) => { F[i] = $('#mf_' + i, el).value; }); close(); t.state.page = 1; t.redraw(); });
+      } });
+  }
+  /* Filter chip menu (same pattern as Access Mapping). */
+  function chipMenu(btn, options, current, onPick, allLabel) {
+    const old = document.querySelector('.menu.rp-menu'); if (old) { old.remove(); if (old.dataset.for === btn.id) return; }
+    const m = document.createElement('div'); m.className = 'menu rp-menu'; m.dataset.for = btn.id; m.setAttribute('role', 'listbox');
+    m.style.cssText = 'position:fixed;max-height:340px;overflow-y:auto;min-width:220px;max-width:340px';
+    const draw = q => {
+      const list = options.filter(x => !q || String(x[1]).toLowerCase().includes(q.toLowerCase()));
+      $('.rp-mlist', m).innerHTML = `<button type="button" data-v="">${icon(!current ? 'check' : 'circle-dashed', current ? 'mute' : '')}<span class="grow">${esc(allLabel)}</span></button>` + list.map(x => `<button type="button" data-v="${esc(x[0])}">${icon(current === x[0] ? 'check' : 'circle', current === x[0] ? '' : 'mute')}<span class="grow">${esc(x[1])}</span></button>`).join('');
+      $$('[data-v]', m).forEach(b => b.addEventListener('click', () => { close(); onPick(b.dataset.v); }));
+    };
+    m.innerHTML = `${options.length > 7 ? `<div class="search" style="margin:2px 2px 6px">${icon('search')}<input class="input" placeholder="Search" aria-label="Search options" style="height:32px"></div>` : ''}<div class="rp-mlist"></div>`;
+    document.body.appendChild(m); draw('');
+    const r = btn.getBoundingClientRect();
+    m.style.top = Math.min(r.bottom + 6, window.innerHeight - 360) + 'px';
+    if (document.documentElement.dir === 'rtl') m.style.right = Math.max(8, window.innerWidth - r.right) + 'px'; else m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8)) + 'px';
+    const q = $('input', m); if (q) { q.addEventListener('input', () => draw(q.value)); q.focus(); } else { const f = $('button', m); f && f.focus(); }
+    const out = e => { if (!m.contains(e.target) && !btn.contains(e.target)) close(); };
+    const key = e => { if (e.key === 'Escape') { close(); btn.focus(); } };
+    const gone = e => { if (!m.contains(e.target)) close(); };
+    function close() { m.remove(); document.removeEventListener('mousedown', out); document.removeEventListener('keydown', key, true); window.removeEventListener('scroll', gone, true); }
+    setTimeout(() => { document.addEventListener('mousedown', out); document.addEventListener('keydown', key, true); window.addEventListener('scroll', gone, true); }, 0);
+  }
+  let qT; $('#rpQ').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => { t.state.q = $('#rpQ').value.trim(); t.state.page = 1; t.redraw(); }, 150); });
+  $('#rpClear').addEventListener('click', () => { Object.keys(F).forEach(k => delete F[k]); $('#rpQ').value = ''; t.state.q = ''; t.state.page = 1; t.redraw(); });
+  const mb = $('#rpMore'); if (mb) mb.addEventListener('click', moreFilters);
+  if (isEvent) {
+    const setPreset = v => { preset = v; $$('#rpPre [data-p]').forEach(b => { b.classList.toggle('on', b.dataset.p === v); b.setAttribute('aria-pressed', b.dataset.p === v); }); };
+    $$('#rpPre [data-p]').forEach(b => b.addEventListener('click', () => { const v = b.dataset.p; setPreset(v); if (v !== '') { $('#rFrom').value = back(+v); $('#rTo').value = today(); t.redraw(); } else $('#rFrom').focus(); }));
+    ['rFrom', 'rTo'].forEach(id => $('#' + id).addEventListener('change', () => { setPreset(''); const { from, to } = range(); if (from && to && to < from) { toast('The end date must be on or after the start date.', 'err'); $('#rTo').value = from; } t.redraw(); }));
+  }
   t.redraw();
   /* RPT-05: record a privileged access review on the source assignment. */
   function markReviewed(id) {
@@ -200,8 +282,8 @@ else if (page({ active: 'reports.html', opt: BASE, title: rep.name, crumbs: [['H
         toast('Review recorded'); t.redraw();
       } });
   }
-  function meta() { return [[`${rep.id} ${rep.name}`], [`Generated by: ${me().displayName} (${me().login})`], [`Generated at: ${fmtDate(genAt)} ${UI.tzLabel()}`], [isEvent ? `Period: ${$('#period').textContent}` : `As of: ${$('#period').textContent}`], [`Scope: ${SC.all ? 'All companies' : SC.label}`], [`Filters used: ${applied.length ? applied.join(' · ') : 'None'}`], [`Rows: ${current.length}`]]; }
-  /* REP-02, REP-04, 12-G1: export is permission-checked again at click time and always audited. */
+  function meta() { return [[`${rep.id} ${rep.name}`], [`Generated by: ${me().displayName} (${me().login})`], [`Generated at: ${fmtDate(genAt)} ${UI.tzLabel()}`], [isEvent ? `Period: ${$('#period').textContent} (inclusive)` : `As of: ${$('#period').textContent} (current state)`], [`Scope: ${SC.all ? 'All companies' : SC.label}`], [`Filters used: ${applied.length ? applied.join(' · ') : 'None'}`], [`Rows: ${current.length}`]]; }
+  /* REP-02, REP-04, 12-G1: export is permission-checked again at click time and always audited. Kit.csv / Kit.xlsx neutralise formulas. */
   function exportFile(kind) {
     if (!UI.guard(BASE, 'print', rep.id + ' export')) return;
     if (hasPer && !UI.guard(PER, 'print', rep.id + ' export')) return;
@@ -219,7 +301,7 @@ else if (page({ active: 'reports.html', opt: BASE, title: rep.name, crumbs: [['H
       if (hasPer && !UI.guard(PER, 'print', rep.id + ' print')) return;
       audit('Report printed', 'Report', { id: rep.id, label: rep.id + ' ' + rep.name }, [['Rows', '', String(current.length)], ['Filters', '', applied.join(' · ') || 'None']]);
       const m = meta();
-      Kit.printDoc({ title: `${rep.id} ${rep.name}`, sub: rep.purpose, html: `<div style="font-size:11px;color:#444;margin-bottom:10px">${m.slice(1).map(x => esc(x[0])).join('<br>')}</div><table><thead><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${current.map(r => `<tr>${cols.map(c => `<td>${esc(strip(c[1](r)))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}">No rows match these filters.</td></tr>`}</tbody></table>` });
+      Kit.printDoc({ title: rep.name, sub: rep.purpose, html: `<div style="font-size:11px;color:#444;margin-bottom:10px">${m.slice(1).map(x => esc(x[0])).join('<br>')}</div><table><thead><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${current.map(r => `<tr>${cols.map(c => `<td>${esc(strip(c[1](r)))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}">No rows match these filters.</td></tr>`}</tbody></table>` });
     });
   }
 }

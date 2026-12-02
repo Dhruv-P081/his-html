@@ -76,21 +76,129 @@
     audit('Privileged action denied', 'Access mapping', { id: a.id || 'new', label: `${(L.user(a.userId) || {}).login || '?'} / ${(L.role(a.roleId) || {}).code || '?'}` }, [], { outcome: 'Denied', reason: why });
   }
 
-  /* MAP-07: role preview before saving. */
-  function rolePreview(a) {
-    const r = L.role(a.roleId); if (!r) return '';
+
+  /* ---------- Shared presentation (Design v2). The glue CSS ships with this file because user.html uses it too. ---------- */
+  if (!document.getElementById('mx-css')) {
+    const st = document.createElement('style'); st.id = 'mx-css';
+    st.textContent = `
+.mx-ctx { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 3px; min-width: 0; }
+.mx-c { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--soft); border: 1px solid var(--line); font-size: 11.5px; font-weight: 700; color: var(--ink); white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.mx-c.lead { background: var(--sel); color: var(--sel-ink); border-color: transparent; }
+.mx-c.none { color: var(--mute); font-weight: 600; background: none; border-style: dashed; }
+.mx-seg { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.mx-sep { display: inline-grid; color: var(--mute); } .mx-sep .ico { width: 12px; height: 12px; }
+.mx-ctx.lg .mx-c { height: 28px; padding: 0 10px; font-size: 12.5px; max-width: 260px; }
+.mx-role { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mx-role .ico { width: 13px; height: 13px; flex: none; }
+.mx-role.priv { background: var(--violet-bg); color: var(--violet); border-color: transparent; }
+.mx-val { font-size: 12.5px; font-weight: 600; }
+.mx-val > span { white-space: nowrap; }
+.mx-val .ico { width: 12px; height: 12px; color: var(--mute); vertical-align: -1px; }
+.mx-left { font-size: 11.5px; color: var(--sub); font-weight: 600; }
+.mx-left.warn { color: var(--warning); } .mx-left.err { color: var(--error); } .mx-left.info { color: var(--info); }
+.mx-star { display: inline-grid; color: #F59E0B; } .mx-star svg { fill: #F59E0B; width: 15px; height: 15px; }
+.mx-wiz .steps { margin-bottom: 18px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+.mx-wiz .steps .st { border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--mute); cursor: default; padding: 2px 0; }
+.mx-wiz .steps .st.done, .mx-wiz .steps .st.now { cursor: pointer; }
+.mx-wiz .steps .st .n { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; background: var(--soft); border: 1px solid var(--line-strong); }
+.mx-wiz .steps .st.now .n { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); }
+.mx-wiz .steps .st.done .n { background: var(--success-bg); border-color: transparent; color: var(--success); }
+.mx-wiz .steps .st .n .ico { width: 12px; height: 12px; }
+.mx-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 20px; align-items: start; }
+.mx-aside { position: sticky; top: 0; display: grid; gap: 10px; }
+.mx-sum { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--raised); }
+.mx-sum .psec-h { margin-bottom: 8px; }
+.mx-sum dl { margin: 0; display: grid; gap: 10px; }
+.mx-sum dt { font-size: 11px; font-weight: 700; color: var(--mute); margin-bottom: 3px; }
+.mx-sum dd { margin: 0; font-weight: 600; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.mx-sum .unset { color: var(--mute); font-weight: 600; font-style: italic; }
+.mx-h { font-size: 15px; font-weight: 800; margin: 0 0 4px; }
+.mx-p { color: var(--sub); font-size: 12.5px; margin: 0 0 14px; }
+.mx-list { display: grid; gap: 6px; max-height: 420px; overflow-y: auto; padding: 2px; }
+.mx-list.c2 { grid-template-columns: 1fr 1fr; }
+.mx-pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; color: var(--ink); text-align: start; cursor: pointer; transition: border-color .12s, box-shadow .12s; min-width: 0; }
+.mx-pick:hover:not(:disabled) { border-color: var(--line-strong); }
+.mx-pick.on { border-color: var(--primary-light); box-shadow: var(--ring); }
+.mx-pick:disabled { opacity: .55; cursor: not-allowed; }
+.mx-pick .grow b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mx-pick .grow span { display: block; font-size: 11.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mx-pick .mx-radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); flex: none; }
+.mx-pick.on .mx-radio { border: 5px solid var(--primary-light); }
+.mx-pick .tile { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+.mx-pick .tile .ico { width: 16px; height: 16px; }
+.mx-quick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.mx-warns { display: grid; gap: 8px; }
+.mx-warns .callout { font-size: 12.5px; }
+.mx-warns .callout .ico { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.mx-warns ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.mx-warns li { margin-bottom: 6px; }
+.mx-acards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 0 16px 16px; }
+.mx-acard { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--card); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mx-acard .diff { grid-template-columns: 110px 1fr 1fr; font-size: 12px; }
+.mx-acard .who b { display: block; font-size: 13px; } .mx-acard .who span { font-size: 11.5px; color: var(--sub); }
+.mx-acard .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: auto; align-items: center; }
+.mx-recent { padding: 0 16px 14px; }
+.mx-recent summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--sub); padding: 6px 0; }
+.mx-recent .rd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; padding: 6px 0; border-top: 1px solid var(--line); }
+.mx-head { display: flex; gap: 14px; align-items: center; margin-bottom: 6px; }
+.mx-head .avatar { width: 46px; height: 46px; font-size: 15px; }
+.mx-head .grow b { font-size: 16px; display: block; }
+.mx-acts { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+@media (max-width: 900px) { .mx-grid { grid-template-columns: 1fr; } .mx-aside { position: static; } .mx-list.c2 { grid-template-columns: 1fr; } }
+`;
+    document.head.appendChild(st);
+  }
+  const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+  /* Compact breadcrumb of the access tuple: Company › Branch › Department › Clinic › Warehouse. */
+  function ctxChips(a, o) {
+    o = o || {}; const full = !!o.full;
+    if (!a || !a.companyId) return '<span class="mx-c none">Not selected</span>';
+    const co = L.company(a.companyId) || {}, br = L.branch(a.branchId) || {};
+    const parts = [[full ? co.name : co.code, co.name, 'lead']];
+    if (a.branchId) parts.push([full ? br.name : br.code, br.name]);
+    if (a.deptId) parts.push([L.dName(a.deptId), 'Department: ' + L.dName(a.deptId)]);
+    if (a.clinicId) parts.push([L.clName(a.clinicId), 'Clinic: ' + L.clName(a.clinicId)]);
+    if (a.warehouseId) parts.push([L.wName(a.warehouseId), 'Warehouse: ' + L.wName(a.warehouseId)]);
+    else if (full && a.deptId) parts.push(['No warehouse', 'No warehouse access', 'none']);
+    const sep = `<span class="mx-sep" aria-hidden="true">${icon('chevron-right', 'flip-rtl')}</span>`;
+    return `<span class="mx-ctx${full ? ' lg' : ''}">${parts.map((p, i) => `<span class="mx-seg">${i ? sep : ''}<span class="mx-c ${p[2] || ''}" title="${esc(p[1] || p[0])}">${esc(p[0] || '?')}</span></span>`).join('')}</span>`;
+  }
+  function rolePill(r) {
+    if (!r) return '<span class="mx-c none">Not selected</span>';
+    return `<span class="mx-role${r.privileged ? ' priv' : ''}" title="${esc(r.code + (r.privileged ? ' · privileged role' : ''))}">${icon(r.privileged ? 'shield' : 'key-round')}${esc(r.name)}</span>`;
+  }
+  /* "from → to" and the days left, in the branch timezone. */
+  function validity(a) {
+    const t = todayIn(a.branchId);
+    let left = '';
+    if (a.status !== 'Active') left = `<span class="mx-left">${a.revokedAt ? 'Revoked' : 'Inactive'}</span>`;
+    else if (a.from && a.from > t) { const n = daysBetween(t, a.from); left = `<span class="mx-left info">Starts in ${n} day${n === 1 ? '' : 's'}</span>`; }
+    else if (a.to && a.to < t) left = '<span class="mx-left err">Ended</span>';
+    else if (a.to) { const n = daysBetween(t, a.to); left = `<span class="mx-left ${n <= 30 ? 'warn' : ''}">${n === 0 ? 'Last day today' : n + ' day' + (n === 1 ? '' : 's') + ' left'}</span>`; }
+    else left = '<span class="mx-left">Open-ended</span>';
+    return `<div class="mx-val"><span>${fmtDate(a.from)}</span> ${icon('arrow-right', 'flip-rtl')} <span>${a.to ? fmtDate(a.to) : 'Open'}</span></div>${left}`;
+  }
+  const daysLeft = a => (a.to ? daysBetween(todayIn(a.branchId), a.to) : null);
+
+  /* MAP-07: role preview before saving. Warnings and the screen list are shown in different places of the panel. */
+  function previewWarnings(a) {
+    const r = L.role(a.roleId); if (!r) return [];
     const rows = Object.entries(r.perms || {}).map(([o, acts]) => [UI.optionById(o), acts]).filter(x => x[0] && (!x[0].warehouse || a.warehouseId));
     const dep = L.dept(a.deptId), cl = a.clinicId && L.clinic(a.clinicId);
     const warn = [];
     if (!rows.length) warn.push('This role grants no permissions in this context.');
-    if (dep && dep.status !== 'Active') warn.push('Department inactive: the assignment will not authorize.');
-    if (cl && cl.status !== 'Active') warn.push('Clinic inactive: the assignment will not authorize.');
-    if (r.status !== 'Active') warn.push('Role inactive: it cannot be assigned.');
+    if (dep && dep.status !== 'Active') warn.push('The department is inactive, so the assignment will not authorize.');
+    if (cl && cl.status !== 'Active') warn.push('The clinic is inactive, so the assignment will not authorize.');
+    if (r.status !== 'Active') warn.push('The role is inactive and cannot be assigned.');
+    return warn;
+  }
+  function rolePreview(a) {
+    const r = L.role(a.roleId); if (!r) return '';
+    const rows = Object.entries(r.perms || {}).map(([o, acts]) => [UI.optionById(o), acts]).filter(x => x[0] && (!x[0].warehouse || a.warehouseId));
     const dropped = Object.keys(r.perms || {}).map(UI.optionById).filter(o => o && o.warehouse && !a.warehouseId).length;
     const mods = {};
     rows.forEach(([o, acts]) => { const m = (db.modules.find(x => x.id === o.moduleId) || {}).name || 'Other'; (mods[m] = mods[m] || []).push(`${o.name} (${acts.map(k => db.ACTIONS[k]).join(', ')})`); });
-    return `${warn.map(w => `<div class="banner warn" style="margin-top:10px">${icon('triangle-alert')}<span>${esc(w)}</span></div>`).join('')}
-      ${rows.length ? `<details class="card card-pad" style="margin-top:10px"><summary class="small"><b>What ${esc(r.code)} allows here</b> · ${rows.length} screen${rows.length > 1 ? 's' : ''}${dropped ? ` · ${dropped} warehouse screen(s) need a warehouse` : ''}</summary><div class="small" style="margin-top:8px">${Object.entries(mods).map(([m, l]) => `<div style="margin-bottom:6px"><b>${esc(m)}</b>: <span class="muted">${esc(l.join('; '))}</span></div>`).join('')}</div></details>` : ''}`;
+    return rows.length ? `<details class="mx-sum" style="margin-top:12px"><summary class="small" style="cursor:pointer"><b>What ${esc(r.name)} allows here</b> · ${rows.length} screen${rows.length > 1 ? 's' : ''}${dropped ? ` · ${dropped} warehouse screen${dropped > 1 ? 's need' : ' needs'} a warehouse` : ''}</summary><div class="small" style="margin-top:10px">${Object.entries(mods).map(([m, l]) => `<div style="margin-bottom:6px"><b>${esc(m)}</b>: <span class="muted">${esc(l.join('; '))}</span></div>`).join('')}</div></details>` : '';
   }
 
   const labelOf = a => `${(L.user(a.userId) || {}).login} / ${tupleText(a, true)} / ${(L.role(a.roleId) || {}).code}`;
@@ -111,7 +219,11 @@
     return { applied: true };
   }
 
-  /* MAP-01..04, MAP-07, MAP-10..11, MAP-13..14, MAP-16, 11-W2 */
+  /* MAP-01..04, MAP-07, MAP-10..11, MAP-13..14, MAP-16, 11-W2.
+   * New grants use a stepped panel (User, Context, Role and dates, Review) with a live summary and warnings.
+   * Editing an existing assignment only changes validity and the default flag; the tuple and role are fixed. */
+  const STEPS = ['User', 'Context', 'Role and dates', 'Review'];
+  const STEP_OF = { mUser: 0, mCo: 1, mBr: 1, mDp: 1, mCl: 1, mWh: 1, mRole: 2, mFrom: 2, mTo: 2, mDef: 2, mReason: 3 };
   function assignmentDrawer(existing, userId, onDone, preset) {
     const act = existing ? 'edit' : 'add';
     if (existing && !inScope(existing, 'edit')) { toast('This assignment is outside your administrative scope.', 'err'); return; }
@@ -119,25 +231,75 @@
     const sc = scope(act);
     const a = existing ? Object.assign({}, existing) : Object.assign({ userId: userId || '', companyId: '', branchId: '', deptId: '', clinicId: null, warehouseId: null, roleId: '', from: UI.today(), to: '', isDefault: false }, preset || {});
     const v0 = existing ? existing.version : null;
+    const userLocked = !!(existing || userId);
     const users = db.users.filter(u => (u.status !== 'Inactive' && userInScope(u, act)) || u.id === a.userId);
-    drawer({ title: existing ? 'Edit assignment' : 'New access assignment', sub: 'Each assignment is one explicit tuple: user, company, branch, department, optional clinic, optional warehouse and role.' + (sc.all ? '' : ` Your scope: ${esc(sc.label)}.`), wide: true,
-      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div>${existing ? `<div class="small muted" style="margin-bottom:12px">${UI.createdLine(existing)}${existing.approvedBy ? ` · Approved by ${esc(existing.approvedBy)} on ${UI.fmtWhen(existing.approvedAt)}` : ''}</div>` : ''}<div class="form-grid">
-        <div class="field full"><label for="mUser">User<span class="req">*</span></label><select class="input" id="mUser" ${existing || userId ? 'disabled' : ''}><option value="">Select user</option>${users.map(u => `<option value="${u.id}" ${a.userId === u.id ? 'selected' : ''}>${esc(u.displayName)} · ${esc(u.login)}${u.status !== 'Active' ? ' (' + u.status + ')' : ''}</option>`).join('')}</select><div class="err hidden" data-err="mUser"></div></div>
-        <div class="field"><label for="mCo">Company<span class="req">*</span></label><select class="input" id="mCo" ${existing ? 'disabled' : ''}></select><div class="err hidden" data-err="mCo"></div></div>
-        <div class="field"><label for="mBr">Branch<span class="req">*</span></label><select class="input" id="mBr" ${existing ? 'disabled' : ''}></select><div class="err hidden" data-err="mBr"></div></div>
-        <div class="field"><label for="mDp">Department<span class="req">*</span></label><select class="input" id="mDp" ${existing ? 'disabled' : ''}></select><div class="err hidden" data-err="mDp"></div></div>
-        <div class="field"><label for="mCl">Clinic or specialty</label><select class="input" id="mCl" ${existing ? 'disabled' : ''}></select><div class="hint">Blank means no clinic, never all clinics.</div><div class="err hidden" data-err="mCl"></div></div>
-        <div class="field"><label for="mWh">Warehouse</label><select class="input" id="mWh" ${existing ? 'disabled' : ''}></select><div class="hint">Blank means no warehouse access.</div><div class="err hidden" data-err="mWh"></div></div>
-        <div class="field"><label for="mRole">Role<span class="req">*</span></label><select class="input" id="mRole" ${existing ? 'disabled' : ''}></select><div class="err hidden" data-err="mRole"></div></div>
-        ${field({ id: 'mFrom', label: 'Effective from', type: 'date', req: true, value: a.from, hint: 'Dates are inclusive, in the branch timezone.' })}
-        ${field({ id: 'mTo', label: 'Effective to', type: 'date', value: a.to, hint: 'Blank = open-ended.' })}
-        <div class="field full"><label class="check"><input type="checkbox" id="mDef" ${a.isDefault ? 'checked' : ''}> Make this the user's default context (each user has one default)</label><div class="err hidden" data-err="mDef"></div></div>
-        ${field({ id: 'mReason', label: 'Reason for change', type: 'textarea', req: true, full: true })}
-        <div class="full" id="mCheck"></div></div>`,
-      foot: `<span class="grow req-ref">MAP-02 · MAP-03 · MAP-07 · 11-AP</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="mSave" disabled>${existing ? 'Save assignment' : 'Grant access'}</button>`,
+    let step = existing ? 2 : preset && preset.roleId ? 2 : userLocked ? 1 : 0, reached = step;
+    const userCard = u => `<span class="avatar" translate="no">${esc(UI.initials(u.displayName))}</span><span class="grow"><b>${esc(u.displayName)}</b><span>${esc(u.login)} · ${esc(u.type || 'User')}${u.status !== 'Active' ? ' · ' + esc(u.status) : ''}${u.blocked ? ' · Blocked' : ''}</span></span>`;
+    const lockedUser = () => { const u = L.user(a.userId); return u ? `<div class="mx-pick on" style="cursor:default">${userCard(u)}</div>` : ''; };
+    drawer({ title: existing ? 'Edit assignment' : 'Grant access', sub: existing ? 'Change the validity or the default context. The user, context and role stay as granted.' : 'Give one user one role in one exact context.' + (sc.all ? '' : ` Your scope: ${esc(sc.label)}.`), wide: true,
+      body: `<div class="mx-wiz"><div class="err-summary hidden" style="margin-bottom:14px"></div>
+        ${existing ? '' : `<div class="steps" role="list">${STEPS.map((t, i) => `<button type="button" class="st" data-go="${i}" role="listitem"><span class="n">${i + 1}</span>${esc(t)}</button>`).join('')}</div>`}
+        <div class="mx-grid"><div class="mx-main">
+          <section data-step="0" ${existing ? 'hidden' : ''}>
+            <h3 class="mx-h">Who needs access?</h3><p class="mx-p">Active accounts in your scope. Inactive accounts must be reactivated first.</p>
+            ${userLocked ? lockedUser() : `<div class="search" style="margin-bottom:10px">${icon('search')}<input class="input" id="mUserQ" placeholder="Search name or login" aria-label="Search users"></div><div class="mx-list" id="mUser" role="listbox" aria-label="User"></div>`}
+            <div class="err hidden" data-err="mUser"></div>
+          </section>
+          <section data-step="1" hidden>
+            <h3 class="mx-h">Where will they work?</h3><p class="mx-p">Pick the exact context. A blank clinic means no clinic, never all clinics; a blank warehouse means no warehouse access.</p>
+            <div class="form-grid c2">
+              <div class="field"><label for="mCo">Company<span class="req">*</span></label><select class="input" id="mCo"></select><div class="err hidden" data-err="mCo"></div></div>
+              <div class="field"><label for="mBr">Branch<span class="req">*</span></label><select class="input" id="mBr"></select><div class="err hidden" data-err="mBr"></div></div>
+              <div class="field"><label for="mDp">Department<span class="req">*</span></label><select class="input" id="mDp"></select><div class="err hidden" data-err="mDp"></div></div>
+              <div class="field"><label for="mCl">Clinic or specialty</label><select class="input" id="mCl"></select><div class="err hidden" data-err="mCl"></div></div>
+              <div class="field"><label for="mWh">Warehouse</label><select class="input" id="mWh"></select><div class="err hidden" data-err="mWh"></div></div>
+            </div>
+          </section>
+          <section data-step="2" hidden>
+            ${existing ? `<div class="psec" style="padding-top:0"><div class="psec-h">Granted access</div><div class="kv2"><div><div class="k">User</div><div class="v">${esc(L.uName(a.userId))}</div></div><div><div class="k">Role</div><div class="v">${rolePill(L.role(a.roleId))}</div></div><div style="grid-column:1/-1"><div class="k">Context</div><div class="v">${ctxChips(a, { full: true })}</div></div></div><div class="xs muted" style="margin-top:10px">${UI.createdLine(existing)}${existing.approvedBy ? ` · Approved by ${esc(existing.approvedBy)} on ${UI.fmtWhen(existing.approvedAt)}` : ''}</div></div>`
+              : `<h3 class="mx-h">Which role, and for how long?</h3><p class="mx-p">Roles beyond your grant authority are shown but cannot be picked.</p>
+              <div class="search" style="margin-bottom:10px">${icon('search')}<input class="input" id="mRoleQ" placeholder="Search roles" aria-label="Search roles"></div>
+              <div class="mx-list c2" id="mRole" role="listbox" aria-label="Role" style="max-height:300px"></div><div class="err hidden" data-err="mRole"></div>`}
+            <div class="form-grid c2" style="margin-top:16px">
+              ${field({ id: 'mFrom', label: 'Effective from', type: 'date', req: true, value: a.from, hint: 'Dates are inclusive, in the branch timezone.' })}
+              ${field({ id: 'mTo', label: 'Effective to', type: 'date', value: a.to, hint: 'Leave blank for open-ended access.' })}
+            </div>
+            <div class="mx-quick" aria-label="Quick end dates"><span class="xs muted" style="align-self:center">Ends:</span>${[['', 'Open-ended'], [30, '30 days'], [90, '90 days'], [365, '1 year']].map(q => `<button type="button" class="fchip" data-q="${q[0]}">${q[1]}</button>`).join('')}</div>
+            <div style="margin-top:14px"><label class="check"><input type="checkbox" id="mDef" ${a.isDefault ? 'checked' : ''}> Make this the user's default context</label><div class="hint">Each user has one default. Setting this one clears the others.</div><div class="err hidden" data-err="mDef"></div></div>
+            ${existing ? `<div style="margin-top:16px">${field({ id: 'mReason', label: 'Reason for change', type: 'textarea', req: true, full: true })}</div>` : ''}
+          </section>
+          ${existing ? '' : `<section data-step="3" hidden>
+            <h3 class="mx-h">Review and confirm</h3><p class="mx-p">Check the grant below. Every row is revalidated when you confirm.</p>
+            <div class="mx-sum" id="mReview"></div>
+            <div id="mPreview"></div>
+            <div style="margin-top:16px">${field({ id: 'mReason', label: 'Reason for this grant', type: 'textarea', req: true, full: true, hint: 'Recorded in the audit log and shown to the approver.' })}</div>
+          </section>`}
+        </div>
+        <aside class="mx-aside"><div class="mx-sum" id="mSum"></div><div class="mx-warns" id="mCheck"></div></aside></div></div>`,
+      foot: `<span class="grow small muted" id="mStepTxt"></span><button class="btn" data-close>Cancel</button>${existing ? '' : `<button class="btn" id="mBack">${icon('arrow-left', 'flip-rtl')} Back</button><button class="btn primary" id="mNext">Next ${icon('arrow-right', 'flip-rtl')}</button>`}<button class="btn primary" id="mSave" disabled>${existing ? 'Save changes' : 'Grant access'}</button>`,
       onMount: (el, close) => {
         const s = id => $('#' + id, el);
         const opt = (list, val, ph) => `<option value="">${ph}</option>` + list.map(x => `<option value="${x[0]}" ${val === x[0] ? 'selected' : ''} ${x[2] ? 'disabled' : ''}>${esc(x[1])}</option>`).join('');
+        const needsApproval = () => isPriv(L.role(a.roleId)) && UI.approvalRequired();
+        /* ---- user picker ---- */
+        function drawUsers() {
+          const host = s('mUser'); if (!host || userLocked) return;
+          const q = (s('mUserQ').value || '').trim().toLowerCase();
+          const list = users.filter(u => !q || (u.displayName + ' ' + u.login).toLowerCase().includes(q)).slice(0, 60);
+          host.innerHTML = list.length ? list.map(u => `<button type="button" class="mx-pick ${a.userId === u.id ? 'on' : ''}" data-u="${u.id}" role="option" aria-selected="${a.userId === u.id}">${userCard(u)}<span class="xs muted">${db.assignments.filter(x => x.userId === u.id && x.status === 'Active').length} active</span></button>`).join('') : `<div class="empty" style="padding:20px">${icon('user-search')}<b>No users found</b><span>Try another name or login.</span></div>`;
+          $$('[data-u]', host).forEach(b => b.addEventListener('click', () => { a.userId = b.dataset.u; UI.markDirty && UI.markDirty(); drawUsers(); check(); }));
+        }
+        /* ---- role picker ---- */
+        function drawRoles() {
+          const host = s('mRole'); if (!host || existing) return;
+          const q = (s('mRoleQ').value || '').trim().toLowerCase();
+          const list = db.roles.filter(r => (r.scope === 'System' || r.companyId === a.companyId) && (!q || (r.name + ' ' + r.code).toLowerCase().includes(q)))
+            .map(r => { const why = r.status !== 'Active' ? 'Inactive role' : a.companyId ? roleAuthority(r, a) : ''; return { r, why }; })
+            .sort((x, y) => (!!x.why - !!y.why) || x.r.name.localeCompare(y.r.name));
+          host.innerHTML = list.length ? list.map(({ r, why }) => `<button type="button" class="mx-pick ${a.roleId === r.id ? 'on' : ''}" data-r="${r.id}" ${why ? 'disabled' : ''} title="${esc(why || r.description || '')}" role="option" aria-selected="${a.roleId === r.id}"><span class="tile ${r.privileged ? 't-lilac' : 't-sky'}">${icon(r.privileged ? 'shield' : 'key-round')}</span><span class="grow"><b>${esc(r.name)}</b><span>${why ? esc(why.length > 60 ? 'Beyond your grant authority' : why) : esc(UI.adminLevel(r) + ' level' + (r.privileged ? ' · privileged' : ''))}</span></span></button>`).join('')
+            : `<div class="empty" style="padding:20px;grid-column:1/-1">${icon('key-round')}<b>No roles</b><span>${a.companyId ? 'No role matches this search.' : 'Pick the context first.'}</span></div>`;
+          $$('[data-r]', host).forEach(b => b.addEventListener('click', () => { a.roleId = b.dataset.r; drawRoles(); check(); }));
+        }
         function cascade() {
           // FIX-A: only companies and branches inside the administrator's scope.
           s('mCo').innerHTML = opt(db.companies.filter(c => sc.company(c.id) || c.id === a.companyId).map(c => [c.id, c.code + ' · ' + c.name + (c.status !== 'Active' ? ' (inactive)' : ''), c.status !== 'Active']), a.companyId, 'Select company');
@@ -146,44 +308,100 @@
           const dep = L.dept(a.deptId);
           s('mCl').innerHTML = opt((dep ? dep.clinicIds : []).map(id => [id, L.clName(id) + (L.clinic(id).status !== 'Active' ? ' (inactive)' : ''), L.clinic(id).status !== 'Active']), a.clinicId || '', dep && dep.clinicIds.length ? 'No clinic' : 'Department has no clinic links');
           s('mWh').innerHTML = opt(db.warehouses.filter(w => w.branchId === a.branchId).map(w => [w.id, w.code + ' · ' + w.name + (w.status !== 'Active' ? ' (inactive)' : ''), w.status !== 'Active']), a.warehouseId || '', 'No warehouse');
-          s('mRole').innerHTML = opt(db.roles.filter(r => r.scope === 'System' || r.companyId === a.companyId).map(r => { const why = a.companyId ? roleAuthority(r, a) : ''; return [r.id, r.code + ' · ' + r.name + (r.status !== 'Active' ? ' (inactive)' : why ? ' (beyond your grant authority)' : r.privileged ? ' · privileged' : ''), (r.status !== 'Active' || !!why) && r.id !== (existing || {}).roleId]; }), a.roleId, 'Select role');
-          check();
+          ['mCo', 'mBr', 'mDp', 'mCl', 'mWh'].forEach(id => { s(id).disabled = !!existing; });
+          s('mBr').disabled = s('mBr').disabled || !a.companyId; s('mDp').disabled = s('mDp').disabled || !a.branchId;
+          // A role picked for another company is no longer valid.
+          const r = L.role(a.roleId); if (r && r.scope === 'Company' && r.companyId !== a.companyId && !existing) a.roleId = '';
+          drawRoles(); check();
+        }
+        const stepReady = i => i === 0 ? !!a.userId : i === 1 ? !!(a.companyId && a.branchId && a.deptId) : i === 2 ? !!(a.roleId && s('mFrom').value && !(s('mTo').value && s('mTo').value < s('mFrom').value)) : !!s('mReason').value.trim();
+        function summary() {
+          const u = L.user(a.userId), r = L.role(a.roleId);
+          const val = a.from ? `${fmtDate(a.from)} ${icon('arrow-right', 'flip-rtl')} ${a.to ? fmtDate(a.to) : 'Open-ended'}` : '<span class="unset">Not set</span>';
+          return `<div class="psec-h">${icon('clipboard-list')} Summary</div><dl>
+            <div><dt>User</dt><dd>${u ? `<span class="row" style="gap:8px"><span class="avatar sm" translate="no">${esc(UI.initials(u.displayName))}</span><span class="grow"><b style="display:block">${esc(u.displayName)}</b><span class="xs muted">${esc(u.login)}</span></span></span>` : '<span class="unset">Not selected</span>'}</dd></div>
+            <div><dt>Context</dt><dd>${a.companyId ? ctxChips(a) : '<span class="unset">Not selected</span>'}</dd></div>
+            <div><dt>Role</dt><dd>${r ? rolePill(r) : '<span class="unset">Not selected</span>'}</dd></div>
+            <div><dt>Validity</dt><dd class="mx-val" style="white-space:normal">${val}</dd></div>
+            <div><dt>Default context</dt><dd>${s('mDef').checked ? `<span class="mx-star">${icon('star')}</span> Yes` : 'No'}</dd></div>
+            <div><dt>Takes effect</dt><dd>${r ? (needsApproval() ? '<span class="badge b-warn">After approval</span>' : '<span class="badge b-ok">Immediately on save</span>') : '<span class="unset">Pick a role</span>'}</dd></div></dl>`;
         }
         function check() {
-          const u = L.user(s('mUser').value || a.userId), r = L.role(a.roleId);
-          const same = u ? db.assignments.filter(x => x.id !== a.id && x.userId === u.id && x.status === 'Active' && ctxKey(x) === ctxKey(a)) : [];
+          const u = L.user(a.userId), r = L.role(a.roleId);
           a.from = s('mFrom').value; a.to = s('mTo').value;
+          const same = u ? db.assignments.filter(x => x.id !== a.id && x.userId === u.id && x.status === 'Active' && ctxKey(x) === ctxKey(a)) : [];
           // 11-W2: transfer overlap between different contexts.
           const other = u && a.deptId && !existing ? db.assignments.filter(x => x.userId === u.id && x.status === 'Active' && ctxKey(x) !== ctxKey(a) && overlaps(x, a) && (!x.to || x.to >= UI.today())) : [];
-          let h = u && a.deptId ? `<div class="banner info">${icon('info')}<span>Context: <b>${esc(tupleText(a))}</b>. ${same.length ? `${esc(u.displayName)} already has ${same.length} role(s) here: ${esc(same.map(x => L.rName(x.roleId)).join(', '))}. Their actions combine only within this exact context.` : 'No other role in this exact context.'}</span></div>` : '';
-          if (other.length) h += `<div class="banner warn" style="margin-top:10px">${icon('triangle-alert')}<div class="grow"><b>Possible transfer overlap.</b> These assignments overlap the new period in other contexts:<ul style="margin:6px 0 0 18px">${other.map(x => `<li style="margin-bottom:4px">${esc(tupleText(x, true))} · ${esc(L.rName(x.roleId))} · ${fmtDate(x.from)} to ${x.to ? fmtDate(x.to) : 'open'} ${a.from && a.from > x.from && can(OPT, 'edit') && inScope(x, 'edit') ? `<button type="button" class="btn sm" data-enddate="${x.id}">End-date on ${fmtDate(addDays(a.from, -1))}</button>` : ''}</li>`).join('')}</ul></div></div>`;
-          if (r && isPriv(r) && UI.approvalRequired()) h += `<div class="banner info" style="margin-top:10px">${icon('shield')}<span><b>Approval required.</b> ${esc(r.code)} is privileged. Saving creates a request with no effect until another administrator with Approve permission accepts it.</span></div>`;
-          if (r) h += rolePreview(a);
-          s('mCheck').innerHTML = h;
+          const w = [];
+          if (r && needsApproval()) w.push(['warn', 'shield-alert', `<b>Needs approval.</b> ${esc(r.name)} is privileged. Saving creates a request with no effect until another administrator approves it.`]);
+          else if (r && isPriv(r)) w.push(['info', 'shield', `<b>Privileged role.</b> ${esc(r.name)} includes administrative rights. Grant it only when needed.`]);
+          if (u && a.deptId && same.length) w.push(['info', 'layers', `${esc(u.displayName)} already has ${same.length === 1 ? 'one role' : same.length + ' roles'} here: ${esc(same.map(x => L.rName(x.roleId)).join(', '))}. Their actions combine in this exact context only.`]);
+          if (other.length) w.push(['warn', 'triangle-alert', `<div class="grow"><b>Overlaps other access.</b> These assignments run in the same period in other contexts:<ul>${other.map(x => `<li>${esc(tupleText(x, true))} · ${esc(L.rName(x.roleId))} · ${fmtDate(x.from)} to ${x.to ? fmtDate(x.to) : 'open'}${a.from && a.from > x.from && can(OPT, 'edit') && inScope(x, 'edit') ? `<br><button type="button" class="btn sm" style="margin-top:6px" data-enddate="${x.id}">End it on ${fmtDate(addDays(a.from, -1))}</button>` : ''}</li>`).join('')}</ul></div>`]);
+          if (r) previewWarnings(a).forEach(t => w.push(['warn', 'triangle-alert', esc(t)]));
+          s('mCheck').innerHTML = w.map(x => `<div class="callout ${x[0]}">${icon(x[1])}${/^<div/.test(x[2]) ? x[2] : `<span>${x[2]}</span>`}</div>`).join('');
           $$('[data-enddate]', el).forEach(btn => btn.addEventListener('click', () => endDate(db.assignments.find(x => x.id === btn.dataset.enddate), addDays(a.from, -1), check)));
-          s('mSave').disabled = !((s('mUser').value || a.userId) && a.companyId && a.branchId && a.deptId && a.roleId && s('mFrom').value && s('mReason').value.trim());
+          s('mSum').innerHTML = summary();
+          const rv = s('mReview'); if (rv) rv.innerHTML = `<div class="kv2"><div><div class="k">User</div><div class="v">${u ? esc(u.displayName) + ` <span class="xs muted">${esc(u.login)}</span>` : '—'}</div></div><div><div class="k">Role</div><div class="v">${rolePill(r)}</div></div><div style="grid-column:1/-1"><div class="k">Context</div><div class="v">${ctxChips(a, { full: true })}</div></div><div><div class="k">Effective from</div><div class="v">${fmtDate(a.from) || '—'}</div></div><div><div class="k">Effective to</div><div class="v">${a.to ? fmtDate(a.to) : 'Open-ended'}</div></div><div><div class="k">Default context</div><div class="v">${s('mDef').checked ? 'Yes' : 'No'}</div></div><div><div class="k">Takes effect</div><div class="v">${needsApproval() ? 'After independent approval' : 'Immediately on save'}</div></div></div>`;
+          const pv = s('mPreview'); if (pv) pv.innerHTML = r ? rolePreview(a) : '';
+          if (existing) { const pv2 = rolePreview(a); s('mCheck').insertAdjacentHTML('beforeend', pv2); }
+          nav();
         }
-        s('mUser').addEventListener('change', () => { a.userId = s('mUser').value; check(); });
-        s('mCo').addEventListener('change', () => { a.companyId = s('mCo').value; a.branchId = a.deptId = a.roleId = ''; a.clinicId = a.warehouseId = null; cascade(); });
+        function nav() {
+          $$('section[data-step]', el).forEach(x => { x.hidden = existing ? !(+x.dataset.step === 2) : +x.dataset.step !== step; });
+          $$('.steps .st', el).forEach(b => { const i = +b.dataset.go; b.classList.toggle('now', i === step); b.classList.toggle('done', i < step || (i <= reached && i !== step && stepReady(i))); b.querySelector('.n').innerHTML = i < step ? icon('check') : String(i + 1); b.disabled = i > reached; b.setAttribute('aria-current', i === step ? 'step' : 'false'); });
+          const save = s('mSave');
+          if (existing) { save.disabled = !(stepReady(2) && s('mReason').value.trim()); s('mStepTxt').textContent = ''; save.textContent = needsApproval() ? 'Submit for approval' : 'Save changes'; return; }
+          s('mStepTxt').textContent = `Step ${step + 1} of ${STEPS.length}`;
+          const show = (b, on) => { b.style.display = on ? '' : 'none'; };
+          show(s('mBack'), !(step === 0 || (userLocked && step === 1)));
+          show(s('mNext'), step !== 3); show(save, step === 3);
+          s('mNext').disabled = !stepReady(step);
+          save.disabled = !(stepReady(0) && stepReady(1) && stepReady(2) && stepReady(3));
+          save.textContent = needsApproval() ? 'Submit for approval' : 'Grant access';
+        }
+        /* Validate the fields of one step before moving on (full revalidation happens again on save). */
+        function stepErrors(i) {
+          const errs = validate(Object.assign({}, a, { isDefault: s('mDef').checked }), { act, existing: !!existing });
+          Object.keys(errs).forEach(k => { if ((STEP_OF[k] == null ? 2 : STEP_OF[k]) > i) delete errs[k]; });
+          return errs;
+        }
+        function goto(i) {
+          if (i > step) { const errs = stepErrors(step); if (!showErrors(el, errs)) { const first = Math.min.apply(null, Object.keys(errs).map(k => STEP_OF[k] == null ? 2 : STEP_OF[k])); step = Math.min(first, step); nav(); return; } }
+          else showErrors(el, {});
+          step = i; reached = Math.max(reached, i); nav();
+          const f = $(`section[data-step="${i}"] input:not([type=checkbox]), section[data-step="${i}"] select:not(:disabled), section[data-step="${i}"] textarea`, el); f && f.focus();
+        }
+        if (!existing) {
+          $$('.steps .st', el).forEach(b => b.addEventListener('click', () => { const i = +b.dataset.go; if (i <= reached && !(userLocked && i === 0)) goto(i); }));
+          s('mNext').addEventListener('click', () => goto(step + 1));
+          s('mBack').addEventListener('click', () => goto(step - 1));
+          if (!userLocked) s('mUserQ').addEventListener('input', drawUsers);
+          s('mRoleQ').addEventListener('input', drawRoles);
+        }
+        s('mCo').addEventListener('change', () => { a.companyId = s('mCo').value; a.branchId = a.deptId = ''; a.clinicId = a.warehouseId = null; cascade(); });
         s('mBr').addEventListener('change', () => { a.branchId = s('mBr').value; a.deptId = ''; a.clinicId = a.warehouseId = null; if (!existing && a.branchId && s('mFrom').value === UI.today()) s('mFrom').value = todayIn(a.branchId); cascade(); });
         s('mDp').addEventListener('change', () => { a.deptId = s('mDp').value; a.clinicId = null; cascade(); });
         s('mCl').addEventListener('change', () => { a.clinicId = s('mCl').value || null; check(); });
         s('mWh').addEventListener('change', () => { a.warehouseId = s('mWh').value || null; check(); });
-        s('mRole').addEventListener('change', () => { a.roleId = s('mRole').value; check(); });
+        s('mDef').addEventListener('change', check);
         ['mFrom', 'mTo', 'mReason'].forEach(id => s(id).addEventListener('input', check));
         ['mFrom', 'mTo'].forEach(id => s(id).addEventListener('change', check));
-        cascade();
+        $$('[data-q]', el).forEach(b => b.addEventListener('click', () => { const n = b.dataset.q; s('mTo').value = n === '' ? '' : addDays(s('mFrom').value || UI.today(), +n - 1); check(); }));
+        drawUsers(); cascade();
         function doSave() {
           if (!UI.guard(OPT, act, existing ? 'editing an assignment' : 'granting access')) return;
           const btn = s('mSave'); btn.disabled = true;
-          a.userId = s('mUser').value || a.userId; a.from = s('mFrom').value; a.to = s('mTo').value; a.isDefault = s('mDef').checked;
+          a.from = s('mFrom').value; a.to = s('mTo').value; a.isDefault = s('mDef').checked;
           const reason = s('mReason').value.trim();
           const errs = validate(a, { act, existing: !!existing });
           if (!reason) errs.mReason = 'A reason is required.';
           if (existing) { const stale = UI.staleCheck('assignments', existing.id, v0); if (stale) errs.mReason = stale; }
           if (errs.mRole && /authority|level role/.test(errs.mRole)) denied(a, errs.mRole);
           if ((errs.mCo || errs.mBr || '').includes('scope')) denied(a, errs.mCo || errs.mBr);
-          if (!showErrors(el, errs)) { btn.disabled = false; return; }
+          if (!showErrors(el, errs)) {
+            if (!existing) { step = Math.min.apply(null, Object.keys(errs).map(k => STEP_OF[k] == null ? 2 : STEP_OF[k])); nav(); }
+            btn.disabled = false; return;
+          }
           const r = L.role(a.roleId);
           // ADM-11: end-dating a privileged assignment must keep one usable privileged administrator.
           if (existing && a.to && a.to < UI.today() && !UI.keepsAdmin(d => { const x = d.assignments.find(y => y.id === existing.id); if (x) x.to = a.to; })) { toast(UI.LAST_ADMIN_MSG, 'err'); btn.disabled = false; return; }
@@ -252,24 +470,73 @@
     const rows = Object.entries(perms).map(([o, acts]) => [UI.optionById(o), acts]).filter(x => x[0]);
     const blocked = asg.filter(a => !assignmentUsable(a).ok);
     drawer({ title: 'Effective permissions', sub: `${esc(L.uName(userId))} · ${esc(tupleText(ctx))}`, wide: true,
-      body: `${blocked.length ? `<div class="banner warn" style="margin-bottom:12px">${icon('triangle-alert')}<span>${blocked.length} assignment(s) in this context do not authorize now: ${blocked.map(a => esc(L.rName(a.roleId) + ' (' + assignmentUsable(a).why + ')')).join(', ')}.</span></div>` : ''}
+      body: `${blocked.length ? `<div class="callout warn" style="margin-bottom:12px">${icon('triangle-alert')}<span>${blocked.length} assignment(s) in this context do not authorize now: ${blocked.map(a => esc(L.rName(a.roleId) + ' (' + assignmentUsable(a).why + ')')).join(', ')}.</span></div>` : ''}
         ${rows.length ? `<table class="tbl"><thead><tr><th>Module</th><th>Screen</th><th>Allowed actions and source role</th></tr></thead><tbody>${rows.map(([o, acts]) => `<tr><td>${esc((db.modules.find(m => m.id === o.moduleId) || {}).name)}</td><td><b>${esc(o.name)}</b></td><td><div class="chips">${acts.map(k => `<span class="chip" title="${esc((src[o.id + '|' + k] || []).join(', '))}">${esc(db.ACTIONS[k])} <span class="small muted">${esc((src[o.id + '|' + k] || []).join(', '))}</span></span>`).join('')}</div></td></tr>`).join('')}</tbody></table>`
         : `<div class="empty">${icon('lock')}<b>No permissions in this context</b><span>The user would see the "no authorized modules" message here.</span></div>`}
         <div class="small muted" style="margin-top:10px">Only roles from assignments with exactly this tuple are combined. Warehouse screens need an assignment with a warehouse.</div>` });
   }
 
+  /* Assignment detail side panel: facts, validity, grant trail and the main actions. */
+  function stateOf(a) {
+    if (a.status !== 'Active') return ['Revoked', a.revokedAt ? 'Revoked' : 'Inactive'];
+    const s = assignmentUsable(a);
+    if (s.ok) { const n = daysLeft(a); return ['Active', n != null && n <= 30 ? 'Ends soon' : 'Active']; }
+    if (a.from > todayIn(a.branchId)) return ['Future', 'Not started'];
+    return ['Inactive', 'Not usable'];
+  }
+  function statusBadge(a) {
+    const s = stateOf(a), why = s[0] === 'Inactive' || s[0] === 'Future' ? assignmentUsable(a).why : s[0] === 'Revoked' && a.revokeReason ? a.revokeReason : '';
+    const tone = s[1] === 'Ends soon' ? 'warn' : { Active: 'ok', Future: 'info', Inactive: 'warn', Revoked: 'neutral' }[s[0]];
+    return `<span class="badge b-${tone}" ${why ? `title="${esc(why)}"` : ''}>${esc(s[1])}</span>`;
+  }
+  function detail(a, onDone) {
+    a = db.assignments.find(x => x.id === a.id) || a;
+    const u = L.user(a.userId) || {}, r = L.role(a.roleId), st = assignmentUsable(a), p = pendingTouches(a.id);
+    const canE = a.status === 'Active' && can(OPT, 'edit') && inScope(a, 'edit'), canR = a.status === 'Active' && can(OPT, 'cancel') && inScope(a, 'cancel'), canG = a.status !== 'Active' && can(OPT, 'add') && inScope(a, 'add');
+    const kv = (k, v) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
+    drawer({ title: 'Assignment', sub: esc(u.displayName || '') + ' · ' + esc(r ? r.name : ''), wide: true,
+      body: `<div class="mx-head"><span class="avatar" translate="no">${esc(UI.initials(u.displayName))}</span><div class="grow"><b>${esc(u.displayName || '')}</b><span class="small muted">${esc(u.login || '')}</span></div>${statusBadge(a)}${a.isDefault ? `<span class="tag"><span class="mx-star">${icon('star')}</span> Default</span>` : ''}</div>
+        <div class="mx-acts">${canE ? `<button class="btn" data-x="edit">${icon('pencil')} Edit validity</button>` : ''}<button class="btn" data-x="eff">${icon('eye')} Effective permissions</button>${can('admin.reports.audit', 'view') ? `<button class="btn" data-x="hist">${icon('history')} History</button>` : ''}<a class="btn" href="user.html?id=${esc(a.userId)}&tab=access">${icon('user')} Open user</a><span class="grow"></span>${canR ? `<button class="btn danger" data-x="rv">${icon('ban')} Revoke</button>` : ''}${canG ? `<button class="btn primary" data-x="rg">${icon('rotate-ccw')} Grant again</button>` : ''}</div>
+        ${p ? `<div class="callout warn" style="margin:10px 0">${icon('clock')}<span>A change to this assignment is waiting for approval (${esc(p.no)}). It cannot be edited until it is decided.</span></div>` : ''}
+        ${!st.ok && a.status === 'Active' ? `<div class="callout warn" style="margin:10px 0">${icon('triangle-alert')}<span>This assignment does not authorize now: ${esc(st.why)}.</span></div>` : ''}
+        <div class="psec"><div class="psec-h">${icon('building-2')} Context</div><div style="margin-bottom:12px">${ctxChips(a, { full: true })}</div>
+          <div class="kv2">${kv('Company', esc(L.cName(a.companyId)))}${kv('Branch', esc(L.bName(a.branchId)) + ` <span class="xs muted">${esc((L.branch(a.branchId) || {}).timezone || '')}</span>`)}${kv('Department', esc(L.dName(a.deptId)))}${kv('Clinic', a.clinicId ? esc(L.clName(a.clinicId)) : '<span class="muted">None</span>')}${kv('Warehouse', a.warehouseId ? esc(L.wName(a.warehouseId)) : '<span class="muted">None</span>')}</div></div>
+        <div class="psec"><div class="psec-h">${icon('key-round')} Role</div><div class="kv2">${kv('Role', rolePill(r))}${kv('Code', `<span class="mono">${esc(r ? r.code : '')}</span>`)}${kv('Administration level', esc(r ? UI.adminLevel(r) : ''))}${kv('Privileged', r && r.privileged ? 'Yes' : 'No')}</div></div>
+        <div class="psec"><div class="psec-h">${icon('calendar-days')} Validity</div><div class="kv2">${kv('Effective from', fmtDate(a.from))}${kv('Effective to', a.to ? fmtDate(a.to) : 'Open-ended')}${kv('Status', validity(a))}${kv('Default context', a.isDefault ? 'Yes' : 'No')}</div><div class="xs muted" style="margin-top:8px">Dates are inclusive, in the branch timezone.</div></div>
+        <div class="psec"><div class="psec-h">${icon('shield-check')} Grant trail</div><div class="kv2">${kv('Granted by', esc(a.grantor || ''))}${kv('Granted at', UI.fmtWhen(a.at || a.createdAt))}${a.approvedBy ? kv('Approved by', esc(a.approvedBy) + (a.approvalRef ? ` <span class="xs muted">${esc(a.approvalRef)}</span>` : '')) + kv('Approved at', UI.fmtWhen(a.approvedAt)) : ''}${a.revokedAt ? kv('Revoked by', esc(a.revokedBy || '')) + kv('Revoked at', UI.fmtWhen(a.revokedAt)) : ''}</div>
+          ${a.reason ? `<div class="callout" style="margin-top:12px">${icon('message-square')}<span><b>Reason:</b> ${esc(a.reason)}</span></div>` : ''}${a.revokeReason ? `<div class="callout" style="margin-top:8px">${icon('ban')}<span><b>Revocation reason:</b> ${esc(a.revokeReason)}</span></div>` : ''}
+          <div class="xs muted" style="margin-top:10px">${UI.createdLine(a)}</div></div>`,
+      onMount: (el, close) => {
+        const on = (k, f) => { const b = $(`[data-x="${k}"]`, el); if (b) b.addEventListener('click', () => { close(); f(); }); };
+        on('edit', () => assignmentDrawer(a, null, onDone));
+        on('eff', () => effective(a.userId, a));
+        on('hist', () => UI.historyDrawer(a.id, labelOf(a)));
+        on('rv', () => revoke(a, onDone));
+        on('rg', () => assignmentDrawer(null, null, onDone, { userId: a.userId, companyId: a.companyId, branchId: a.branchId, deptId: a.deptId, clinicId: a.clinicId, warehouseId: a.warehouseId, roleId: a.roleId, from: todayIn(a.branchId), to: '', isDefault: false }));
+      } });
+  }
+
   /* ---------- Maker-checker panel (11-AP, FIX-D) ---------- */
   function reqTarget(c) { const op = c.ops.find(o => o.list === 'assignments' && (o.add || o.id)); return op ? (op.add || db.assignments.find(x => x.id === op.id)) : null; }
   function reqVisible(c) { const t = reqTarget(c); return !!t && inScope(t, 'view'); }
+  const visibleRequests = () => (db.pendingChanges || []).filter(c => c.opt === OPT && reqVisible(c));
   function approvalsPanel(host, onChange) {
-    const all = (db.pendingChanges || []).filter(c => c.opt === OPT && reqVisible(c));
+    const all = visibleRequests();
     const pend = all.filter(c => c.status === 'Pending approval'), done = all.filter(c => c.status !== 'Pending approval').slice(0, 5);
     if (!all.length) { host.innerHTML = ''; return; }
-    const diff = c => c.summary.length ? `<div class="diff" style="margin-top:6px"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${c.summary.map(x => `<div>${esc(x[0])}</div><div class="old">${esc(x[1] || '(empty)')}</div><div class="new">${esc(x[2])}</div>`).join('')}</div>` : '';
-    host.innerHTML = `<div class="card" style="margin-bottom:16px" id="approvals"><div class="card-head"><h3>${icon('shield-check')} Pending approvals</h3><div class="actions"><span class="tag">${pend.length} pending</span><span class="req-ref">11-AP</span></div></div>
-      <div class="card-pad small muted" style="padding-top:0">Privileged grants and changes have no effect until an independent administrator with Approve permission accepts them. The requester can never approve their own request, and every request is revalidated when it is applied.</div>
-      ${pend.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Request</th><th>Change</th><th>Reason</th><th class="actions"></th></tr></thead><tbody>${pend.map(c => { const own = c.requestedById === (me() || {}).id; const ok = UI.canDecide(c); return `<tr><td style="white-space:nowrap"><b class="mono">${esc(c.no)}</b><br><span class="small muted">${esc(c.type)}</span><br><span class="small">${esc(c.requestedBy)}</span><br><span class="small muted">${UI.fmtWhen(c.requestedAt)}</span></td><td><b>${esc(c.label)}</b>${diff(c)}</td><td class="small">${esc(c.reason)}</td><td class="actions" style="white-space:nowrap">${ok ? `<button class="btn sm primary" data-ap="${c.id}">${icon('check')} Approve</button> <button class="btn sm danger" data-rj="${c.id}">${icon('x')} Reject</button>` : `<span class="small muted">${own ? 'Your request: another administrator decides' : 'Needs Approve permission'}</span>`}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="card-pad muted small">No requests are waiting.</div>`}
-      ${done.length ? `<div class="card-pad" style="border-top:1px solid var(--line)"><div class="small muted" style="margin-bottom:6px">Recent decisions</div>${done.map(c => `<div class="small" style="margin-bottom:4px"><span class="mono">${esc(c.no)}</span> ${badge(c.status === 'Approved' ? 'Active' : 'Failure', c.status)} ${esc(c.label)} · ${esc(c.decidedBy || '')} ${c.decidedAt ? UI.fmtWhen(c.decidedAt) : ''}${c.decisionReason ? ' · ' + esc(c.decisionReason) : ''}</div>`).join('')}</div>` : ''}</div>`;
+    const diff = c => c.summary.length && c.summary.every(x => !x[1]) ? `<div class="kv2" style="grid-template-columns:1fr 1fr;gap:8px 14px">${c.summary.filter(x => x[0] !== 'Role' && x[0] !== 'Context').map(x => `<div><div class="k">${esc(x[0])}</div><div class="v">${esc(/^\d{4}-\d\d-\d\d$/.test(x[2]) ? fmtDate(x[2]) : x[2] === 'open' ? 'Open-ended' : x[2])}</div></div>`).join('')}</div>`
+      : c.summary.length ? `<div class="diff"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${c.summary.map(x => `<div>${esc(x[0])}</div><div class="old">${esc(x[1] || '(empty)')}</div><div class="new">${esc(x[2])}</div>`).join('')}</div>` : '';
+    const card = c => {
+      const own = c.requestedById === (me() || {}).id, ok = UI.canDecide(c), t = reqTarget(c) || {};
+      return `<div class="mx-acard"><div class="row who"><span class="avatar sm" translate="no">${esc(UI.initials(c.requestedBy))}</span><div class="grow"><b>${esc(c.requestedBy)}</b><span>${UI.fmtWhen(c.requestedAt)}</span></div><span class="badge b-warn">${esc(c.type)}</span></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(L.uName(t.userId))}</b>${rolePill(L.role(t.roleId))}</div><div>${ctxChips(t)}</div>
+        ${diff(c)}${c.reason ? `<div class="small"><span class="muted">Reason:</span> ${esc(c.reason)}</div>` : ''}
+        <div class="acts"><span class="xs muted grow mono">${esc(c.no)}</span>${ok ? `<button class="btn sm danger" data-rj="${c.id}">${icon('x')} Reject</button><button class="btn sm primary" data-ap="${c.id}">${icon('check')} Approve</button>` : `<span class="small muted">${own ? 'Your request. Another administrator decides.' : 'Needs Approve permission'}</span>`}</div></div>`;
+    };
+    host.innerHTML = `<div class="card" style="margin-bottom:16px" id="approvals"><div class="card-head"><h3>${icon('shield-check')} Pending approvals <span class="tag">${pend.length}</span></h3></div>
+      <div class="small muted" style="padding:12px 16px">Privileged grants take effect only after an independent administrator approves them. Requests are revalidated when applied.</div>
+      ${pend.length ? `<div class="mx-acards">${pend.map(card).join('')}</div>` : `<div class="small muted" style="padding:0 16px 14px">No requests are waiting.</div>`}
+      ${done.length ? `<details class="mx-recent"><summary>Recent decisions (${done.length})</summary>${done.map(c => `<div class="rd">${badge(c.status === 'Approved' ? 'Active' : 'Failure', c.status)}<b>${esc(c.label)}</b><span class="muted">${esc(c.decidedBy || '')} · ${c.decidedAt ? UI.fmtWhen(c.decidedAt) : ''}</span>${c.decisionReason ? `<span class="muted">· ${esc(c.decisionReason)}</span>` : ''}<span class="grow"></span><span class="xs muted mono">${esc(c.no)}</span></div>`).join('')}</details>` : ''}</div>`;
     $$('[data-ap]', host).forEach(b => b.addEventListener('click', () => decide(b.dataset.ap, true, onChange)));
     $$('[data-rj]', host).forEach(b => b.addEventListener('click', () => decide(b.dataset.rj, false, onChange)));
   }
@@ -303,5 +570,30 @@
       } });
   }
 
-  window.Mapping = { assignmentDrawer, revoke, effective, endDate, validate, roleAuthority, inScope, userInScope, scope, todayIn, overlaps, approvalsPanel, pendingTouches, labelOf, isPriv };
+  /* Filter chip with a dropdown menu: chipMenu(button, [[value, label, count]], current, onPick(value)). */
+  function chipMenu(btn, options, current, onPick, o) {
+    o = o || {};
+    const old = document.querySelector('.menu.mx-menu'); if (old) { old.remove(); if (old.dataset.for === btn.id) return; }
+    const m = document.createElement('div'); m.className = 'menu mx-menu'; m.dataset.for = btn.id || ''; m.setAttribute('role', 'listbox');
+    m.style.cssText = 'position:fixed;max-height:340px;overflow-y:auto;min-width:220px';
+    const draw = (q) => {
+      const list = options.filter(x => !q || String(x[1]).toLowerCase().includes(q.toLowerCase()));
+      $('.mx-mlist', m).innerHTML = `<button type="button" data-v="" class="${!current ? 'on' : ''}">${icon(!current ? 'check' : 'circle-dashed')}<span class="grow">${esc(o.allLabel || 'All')}</span></button>` + list.map(x => `<button type="button" data-v="${esc(x[0])}">${icon(current === x[0] ? 'check' : 'circle', current === x[0] ? '' : 'mute')}<span class="grow">${esc(x[1])}</span>${x[2] != null ? `<span class="xs muted">${x[2]}</span>` : ''}</button>`).join('');
+      $$('[data-v]', m).forEach(b => b.addEventListener('click', () => { m.remove(); cleanup(); onPick(b.dataset.v); btn.focus(); }));
+    };
+    m.innerHTML = `${options.length > 7 ? `<div class="search" style="margin:2px 2px 6px">${icon('search')}<input class="input" placeholder="Search" aria-label="Search options" style="height:32px"></div>` : ''}<div class="mx-mlist"></div>`;
+    document.body.appendChild(m); draw('');
+    const r = btn.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+    m.style.top = Math.min(r.bottom + 6, window.innerHeight - 360) + 'px';
+    if (rtl) m.style.right = Math.max(8, window.innerWidth - r.right) + 'px'; else m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8)) + 'px';
+    const q = $('input', m); if (q) { q.addEventListener('input', () => draw(q.value)); q.focus(); } else { const f = $('button', m); f && f.focus(); }
+    const outside = e => { if (!m.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { m.remove(); cleanup(); } };
+    const key = e => { if (e.key === 'Escape') { m.remove(); cleanup(); btn.focus(); } };
+    const cleanup = () => { document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', key, true); window.removeEventListener('scroll', gone, true); };
+    const gone = e => { if (!m.contains(e.target)) { m.remove(); cleanup(); } };
+    setTimeout(() => { document.addEventListener('mousedown', outside); document.addEventListener('keydown', key, true); window.addEventListener('scroll', gone, true); }, 0);
+  }
+
+  window.Mapping = { assignmentDrawer, revoke, effective, endDate, validate, roleAuthority, inScope, userInScope, scope, todayIn, overlaps, approvalsPanel, pendingTouches, labelOf, isPriv,
+    detail, ctxChips, rolePill, validity, daysLeft, stateOf, statusBadge, chipMenu, visibleRequests, addDays };
 })();
