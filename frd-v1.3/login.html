@@ -4,77 +4,158 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=427c51c1ba">
-<script src="assets/icons.js?v=427c51c1ba"></script><script src="assets/data.js?v=427c51c1ba"></script><script src="assets/data-core.js?v=427c51c1ba"></script><script src="assets/data-settings.js?v=427c51c1ba"></script><script src="assets/i18n-ar.js?v=427c51c1ba"></script><script src="assets/i18n.js?v=427c51c1ba"></script><script src="assets/ui.js?v=427c51c1ba"></script>
+<link rel="stylesheet" href="assets/styles.css?v=c8c49531df">
+<script src="assets/icons.js?v=c8c49531df"></script><script src="assets/data.js?v=c8c49531df"></script><script src="assets/data-core.js?v=c8c49531df"></script><script src="assets/data-settings.js?v=c8c49531df"></script><script src="assets/i18n-ar.js?v=c8c49531df"></script><script src="assets/i18n.js?v=c8c49531df"></script><script src="assets/ui.js?v=c8c49531df"></script>
 <style>
-/* Layout glue for the sign-in page. Visual components come from styles.css (Design v2). */
-.auth { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.auth-art { padding: 40px 56px; overflow: clip; }
-.auth-art .pitch { max-width: 520px; margin-block: auto; }
-.auth-art h1 { font-size: 34px; letter-spacing: -.02em; margin-top: 10px; }
-.auth-art p { line-height: 1.55; }
-.la-kicker { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.18); font-size: 12px; font-weight: 700; color: #DCE7F7; }
-.la-feats { display: grid; gap: 10px; margin-top: 28px; }
-.la-feat { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: #E6EEF9; font-weight: 600; }
-.la-feat .la-ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: rgba(156,214,255,.16); color: var(--accent); flex: none; }
-.la-feat .la-ic .ico { width: 16px; height: 16px; }
-.la-feat small { display: block; font-weight: 500; color: #A9C3E6; font-size: 12px; margin-top: 1px; }
-.la-foot { font-size: 12px; color: #A9C3E6; display: flex; gap: 14px; flex-wrap: wrap; }
-.la-foot span { display: inline-flex; align-items: center; gap: 6px; }
-.la-foot .ico { width: 14px; height: 14px; }
-.auth-form { background: var(--canvas-top); }
-.auth-card { width: min(440px, 100%); }
-.auth-card .la-panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-md); padding: 30px 30px 26px; }
-.auth-card h2 { font-size: 22px; letter-spacing: -.02em; }
-.auth-card .sub { margin: 6px 0 20px; line-height: 1.5; }
-.auth-card .steps { margin-bottom: 18px; }
-.auth-card .steps .st .ico { width: 14px; height: 14px; }
-.auth-card .callout { margin-bottom: 14px; }
+/* Sign-in page: premium split layout. Left = brand showcase, right = clean form. */
+.auth { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); min-height: 100vh; }
+@media (max-width: 1100px) {
+  .auth { grid-template-columns: 1fr; }
+  .auth-art { display: none !important; }
+  .auth-form { justify-content: flex-start; padding-top: 24px; }
+  .auth-top { position: static; margin-bottom: 36px; }
+  .auth-foot { position: static; margin-top: 28px; }
+}
+
+/* ---------- Left showcase ---------- */
+.auth-art { position: relative; overflow: hidden; padding: 44px 56px; color: #fff; display: flex; flex-direction: column;
+  background:
+    radial-gradient(900px 520px at 85% 0%, rgba(84, 140, 230, .45), transparent 60%),
+    radial-gradient(700px 520px at 0% 100%, rgba(32, 178, 170, .28), transparent 60%),
+    linear-gradient(160deg, #0B1B36 0%, #10294F 55%, #0D2244 100%); }
+.auth-art::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.08) 1px, transparent 1px); background-size: 22px 22px; mask-image: linear-gradient(180deg, rgba(0,0,0,.9), transparent 85%); pointer-events: none; }
+.auth-art::after { content: ""; position: absolute; width: 520px; height: 520px; inset-inline-end: -140px; top: 22%; border-radius: 50%; background: radial-gradient(circle, rgba(120, 180, 255, .35), transparent 65%); filter: blur(20px); animation: glow 9s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes glow { from { transform: translate(0, 0) scale(1); opacity: .8; } to { transform: translate(-40px, 30px) scale(1.12); opacity: 1; } }
+.auth-art > * { position: relative; z-index: 1; }
+.la-brand { display: flex; align-items: center; gap: 12px; }
+.la-brand img { width: 46px; height: 46px; border-radius: 13px; background: #fff; padding: 4px; object-fit: contain; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.la-brand b { display: block; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+.la-brand span { font-size: 12.5px; color: #A9C3E6; }
+.la-hero { margin-block: auto; padding-block: 36px; display: grid; gap: 34px; }
+.la-kicker { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); font-size: 12px; font-weight: 700; color: #D6E4F7; width: fit-content; }
+.la-kicker i { width: 7px; height: 7px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 0 4px rgba(74, 222, 128, .18); }
+.la-hero h1 { font-size: clamp(30px, 2.6vw, 44px); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; margin: 14px 0 12px; max-width: 560px; }
+.la-hero h1 em { font-style: normal; background: linear-gradient(90deg, #9CD6FF, #7EE0D2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.la-hero p { color: #C6D7EE; font-size: 15.5px; line-height: 1.6; max-width: 520px; margin: 0; }
+
+/* Product preview: floating glass cards */
+.la-stage { position: relative; height: 300px; max-width: 600px; }
+.glass { position: absolute; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18); border-radius: 18px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 24px 60px rgba(3, 10, 25, .45); padding: 16px 18px; color: #EAF2FD; }
+.glass small { color: #A9C3E6; font-size: 11.5px; font-weight: 600; }
+.g-stat { inset-inline-start: 0; top: 0; width: 250px; animation: float 7s ease-in-out infinite; }
+.g-stat .v { font-size: 30px; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; }
+.g-stat .g-bars { display: flex; align-items: flex-end; gap: 6px; height: 46px; margin-top: 10px; }
+.g-stat .g-bars i { flex: 1; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, #9CD6FF, rgba(156,214,255,.25)); }
+.g-perm { inset-inline-start: 150px; top: 132px; width: 390px; animation: float 8s ease-in-out -2s infinite; }
+.g-perm .row { display: flex; align-items: center; gap: 10px; }
+.g-perm .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(156,214,255,.18); color: #9CD6FF; flex: none; }
+.g-perm .ic .ico { width: 17px; height: 17px; }
+.g-perm .pills { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.g-perm .pills > span { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid rgba(255,255,255,.22); color: #C6D7EE; }
+.g-perm .pills > span.on { background: rgba(156,214,255,.22); border-color: rgba(156,214,255,.45); color: #fff; }
+.g-perm .pills .ico { width: 12px; height: 12px; }
+.g-toast { inset-inline-end: 0; top: 18px; width: 250px; display: flex; gap: 12px; align-items: center; animation: float 6.5s ease-in-out -4s infinite; }
+.g-toast .ok { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(74, 222, 128, .2); color: #4ADE80; flex: none; }
+.g-toast .ok .ico { width: 17px; height: 17px; }
+.g-toast b { display: block; font-size: 13px; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+.la-trust { display: flex; gap: 10px; flex-wrap: wrap; }
+.la-trust > span { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); font-size: 12.5px; font-weight: 600; color: #D6E4F7; }
+.la-trust .ico { width: 15px; height: 15px; color: #9CD6FF; }
+@media (max-width: 1280px) { .la-stage { transform: scale(.88); transform-origin: top left; } [dir="rtl"] .la-stage { transform-origin: top right; } }
+@media (max-height: 820px) { .la-stage { display: none; } }
+
+/* ---------- Right form side ---------- */
+.auth-form { position: relative; background: var(--card); display: flex; flex-direction: column; align-items: stretch; justify-content: center; padding: 40px clamp(24px, 6vw, 96px); }
+.auth-top { position: absolute; top: 24px; inset-inline: clamp(24px, 4vw, 48px); display: flex; align-items: center; gap: 10px; }
+.auth-top .m-brand { display: none; align-items: center; gap: 10px; font-weight: 800; }
+.auth-top .m-brand img { width: 32px; height: 32px; border-radius: 9px; background: var(--primary); padding: 3px; }
+@media (max-width: 1100px) { .auth-top .m-brand { display: flex; } }
+.auth-top .grow { flex: 1; }
+.auth-lang { position: static !important; }
+.auth-lang .lang-btn { height: 34px; min-width: 0; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.auth-card { width: min(420px, 100%); margin-inline: auto; animation: rise .45s cubic-bezier(.16,1,.3,1) both; }
+.auth-card .la-panel { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.auth-card h2 { font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.auth-card .sub { margin: 8px 0 26px; color: var(--sub); font-size: 14.5px; line-height: 1.55; }
+.auth-card .field label { font-size: 13px; font-weight: 700; color: var(--ink); }
+.auth-card .input { height: 48px; border-radius: 12px; font-size: 14.5px; background: var(--raised); border-color: var(--line-strong); }
+.auth-card .input:hover { border-color: var(--outline); }
+.auth-card .input:focus { background: var(--card); border-color: var(--primary-light); box-shadow: 0 0 0 4px var(--focus); }
+.auth-card .fx { position: relative; }
+.auth-card .fx > .lead { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--mute); pointer-events: none; z-index: 1; transition: color .15s; }
+.auth-card .fx:focus-within > .lead { color: var(--primary-light); }
+.auth-card .fx .input { padding-inline-start: 44px; }
+.auth-card .input-wrap .in-btn { top: 8px; }
+.auth-card .lbl-row { display: flex; align-items: baseline; justify-content: space-between; }
+.auth-card .lbl-row .link-btn { font-size: 13px; font-weight: 700; }
+.auth-card .btn.primary { width: 100%; height: 48px; border-radius: 12px; font-size: 15px; font-weight: 800; gap: 8px; border: 0;
+  background: linear-gradient(135deg, var(--primary-light), var(--primary)); box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--primary) 70%, transparent); }
+.auth-card .btn.primary:disabled { background: linear-gradient(135deg, var(--primary-light), var(--primary)) !important; color: #fff !important; opacity: .45; box-shadow: none; cursor: not-allowed; transform: none; }
+.auth-card .btn.primary .ico { width: 17px; height: 17px; }
+.auth-card .callout { margin-bottom: 16px; border-radius: 12px; }
 .auth-card .callout .ico { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.auth-card .steps { margin-bottom: 20px; }
+.auth-card .steps .st .ico { width: 14px; height: 14px; }
 .la-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.la-ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 16px; }
-.la-ico .ico { width: 24px; height: 24px; }
+.la-ico { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; margin-bottom: 18px; }
+.la-ico .ico { width: 26px; height: 26px; }
 .la-ico.warn { background: var(--warning-bg); color: var(--warning); }
 .la-ico.info { background: var(--info-bg); color: var(--info); }
 .la-ico.ok { background: var(--success-bg); color: var(--success); }
-.la-otp { letter-spacing: .5em; font-size: 20px; height: 52px; text-align: center; font-weight: 700; }
-.la-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; }
+.la-otp { letter-spacing: .6em; font-size: 22px; height: 56px; text-align: center; font-weight: 800; }
+.la-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 18px; font-weight: 700; }
 .la-back .ico { width: 15px; height: 15px; }
-.support { margin-top: 16px; background: transparent; border: 0; padding: 0 4px; align-items: flex-start; }
-.support .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; }
-.la-demo { margin-top: 16px; border: 1px dashed var(--outline); border-radius: 14px; padding: 14px 16px; font-size: 12.5px; color: var(--sub); background: var(--card); }
-.la-demo-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; color: var(--ink); }
+.support { display: flex; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--sub); line-height: 1.55; }
+.support .ico { width: 17px; height: 17px; flex: none; margin-top: 2px; color: var(--mute); }
+.auth-foot { position: absolute; bottom: 20px; inset-inline: 0; text-align: center; font-size: 12px; color: var(--mute); }
+
+/* Demo quick sign-in (prototype only) */
+.la-demo { margin-top: 22px; border: 1px solid var(--line); border-radius: 16px; padding: 14px; background: var(--raised); font-size: 12.5px; color: var(--sub); }
+.la-demo-h { display: flex; align-items: center; gap: 8px; color: var(--ink); margin-bottom: 10px; }
 .la-demo-h .grow { flex: 1; }
-.la-demo-h .ico { width: 16px; height: 16px; color: var(--primary-light); }
-.la-demo code { font-weight: 700; color: var(--ink); }
-.la-demo .la-lbl { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); margin: 12px 0 6px; }
+.la-demo-h .ico { width: 16px; height: 16px; color: var(--violet); }
+.la-demo-h .tag { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--violet-bg); color: var(--violet); }
+.la-demo code { font-weight: 800; color: var(--ink); }
+.la-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.la-roles .rl { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; text-align: start; transition: border-color .15s, box-shadow .15s, transform .12s; }
+.la-roles .rl:hover { border-color: var(--primary-light); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+.la-roles .rl.on { border-color: var(--primary-light); box-shadow: 0 0 0 3px var(--focus); }
+.la-roles .rl .avatar { width: 32px; height: 32px; font-size: 11.5px; flex: none; }
+.la-roles .rl b { display: block; font-size: 12.5px; }
+.la-roles .rl small { display: block; font-size: 11px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.la-roles .rl > span:last-child { min-width: 0; }
+.la-demo .la-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--mute); margin: 12px 2px 6px; }
 .la-demo .la-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-.la-demo .la-btns .btn { height: 28px; font-size: 12px; padding: 0 10px; width: auto; }
-.la-demo-foot { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); display: flex; gap: 10px; align-items: center; }
+.la-demo .la-btns .btn { height: 28px; font-size: 12px; padding: 0 10px; width: auto; border-radius: 999px; }
+.la-demo-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
 .la-demo-foot span { flex: 1; }
-.la-demo-foot .btn { flex: none; }
-.la-showdemo { margin-top: 14px; text-align: center; }
+.la-demo-foot .btn { flex: none; height: 30px; font-size: 12px; }
+.la-showdemo { margin-top: 18px; text-align: center; }
 .la-showdemo .link-btn { font-weight: 600; color: var(--mute); font-size: 12.5px; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .auth-art::after, .glass, .auth-card { animation: none !important; } }
 </style>
 </head>
 <body>
 <div class="auth">
-  <section class="auth-art">
-    <span class="ring" style="width:520px;height:520px;inset-inline-end:-160px;top:-160px"></span>
-    <span class="ring" style="width:340px;height:340px;inset-inline-end:-70px;top:-70px"></span>
-    <div class="brand"><img src="assets/brand/app_icon.png" alt=""><div><b>Tibbi Orbit</b><span>Hospital Information System</span></div></div>
-    <div class="pitch">
-      <span class="la-kicker">Staff portal</span>
-      <h1>One secure place for every hospital team.</h1>
-      <p>Sign in to open the modules you are authorized for, in the company, branch and department you work in.</p>
-      <div class="la-feats" id="feats"></div>
+  <section class="auth-art" aria-hidden="false">
+    <div class="la-brand"><img src="assets/brand/app_icon.png" alt=""><div><b id="bName">Tibbi Orbit</b><span>Hospital Information System</span></div></div>
+    <div class="la-hero">
+      <div>
+        <span class="la-kicker"><i></i>Staff portal</span>
+        <h1>Run every hospital team from <em>one secure place.</em></h1>
+        <p>Sign in to the companies, branches and departments you are authorized for. Every action is permission-checked and audited.</p>
+      </div>
+      <div class="la-stage" id="stage" aria-hidden="true"></div>
     </div>
-    <div class="la-foot" id="artFoot"></div>
+    <div class="la-trust" id="trust"></div>
   </section>
 
-  <section class="auth-form" style="position:relative">
-    <span class="auth-lang" id="authLang"></span>
+  <section class="auth-form">
+    <div class="auth-top"><span class="m-brand"><img src="assets/brand/app_icon.png" alt=""><span id="mName">Tibbi Orbit</span></span><span class="grow"></span><span class="auth-lang" id="authLang"></span></div>
     <div class="auth-card" id="card"></div>
+    <div class="auth-foot" id="authFoot"></div>
   </section>
 </div>
 
@@ -83,19 +164,22 @@ document.getElementById('authLang').innerHTML = window.I18N ? I18N.switchHtml() 
 const { db, save, $, $$, icon, esc, audit, setSession, contextsFor, effectiveRule, passwordRules, pwField, bindEyes, L } = UI;
 db.resetTokens = db.resetTokens || [];
 /* Brand logo and name from Administration > App Settings. */
-document.querySelectorAll('.auth-art .brand img').forEach(i => { i.src = UI.brandLogo(); });
-document.querySelectorAll('.auth-art .brand b').forEach(b => { b.textContent = UI.brandName(); });
-$('#feats').innerHTML = [
-  ['shield-check', 'Access checked on every action', 'Permissions follow your role and context.'],
-  ['building-2', 'Company, branch and department aware', 'You only see the places you work in.'],
-  ['history', 'Every change is audited', 'Who changed what, when and why.'],
-].map(f => `<div class="la-feat"><span class="la-ic">${icon(f[0])}</span><div>${esc(f[1])}<small>${esc(f[2])}</small></div></div>`).join('');
-$('#artFoot').innerHTML = `<span>${icon('lock')}Encrypted connection</span><span>${icon('circle-help')}IT Helpdesk ${esc(db.support.phone)}</span>`;
+document.querySelectorAll('.la-brand img, .m-brand img').forEach(i => { i.src = UI.brandLogo(); });
+$('#bName').textContent = UI.brandName(); $('#mName').textContent = UI.brandName();
+/* Product preview on the brand side (illustration only, no real data). */
+$('#stage').innerHTML = `
+  <div class="glass g-stat"><small>Usable assignments</small><div class="v">1,284</div><div class="g-bars">${[38, 52, 44, 66, 58, 74, 90].map(h => `<i style="height:${h}%"></i>`).join('')}</div></div>
+  <div class="glass g-toast"><span class="ok">${icon('check')}</span><div><b>Change approved</b><small>Role permissions · second administrator</small></div></div>
+  <div class="glass g-perm"><div class="row"><span class="ic">${icon('shield-check')}</span><div><b style="font-size:13.5px">Pharmacy · Dispense</b><br><small>Role: Pharmacist</small></div></div>
+    <div class="pills"><span class="on">${icon('check')}View</span><span class="on">${icon('check')}Add</span><span class="on">${icon('check')}Edit</span><span>Cancel</span><span class="on">${icon('check')}Approve</span></div></div>`;
+$('#trust').innerHTML = [['lock', 'Encrypted connection'], ['history', 'Every change audited'], ['languages', 'English and Arabic']]
+  .map(t => `<span>${icon(t[0])}${esc(t[1])}</span>`).join('');
+$('#authFoot').textContent = '© 2026 ' + UI.brandName() + ' · For authorized hospital staff only';
 
 const Q = new URLSearchParams(location.search);
 const S = db.support;
 /* Support information (FRD 2): system name and helpdesk only. No account or patient information before sign-in. */
-const supportHtml = `<div class="support">${icon('circle-help')}<div><b style="color:var(--ink)">Need help signing in?</b><br>${esc(UI.brandName())} IT Helpdesk ${esc(S.phone)} · <a href="mailto:${esc(S.email)}">${esc(S.email)}</a><br>${esc(S.hours)}</div></div>`;
+const supportHtml = `<div class="support">${icon('headset')}<div><b style="color:var(--ink)">Need help signing in?</b> Call the IT Helpdesk on ${esc(S.phone)} or email <a href="mailto:${esc(S.email)}">${esc(S.email)}</a>.<br>${esc(S.hours)}</div></div>`;
 const notice = (() => {
   if (Q.get('out')) return ['ok', 'circle-check', 'You have signed out. Your session has ended.'];
   if (Q.get('idle')) return ['warn', 'clock', 'You were signed out after a period of inactivity.'];
@@ -123,15 +207,16 @@ const backBtn = id => `<button type="button" class="link-btn la-back" id="${id}"
 function demoBox() {
   if (!showDemo) return `<div class="la-showdemo"><button type="button" class="link-btn" id="showDemo">Prototype: show demo accounts</button></div>`;
   const open = db.resetTokens.filter(t => !t.used && t.expiresAt > Date.now());
+  const ROLES = [['demo', 'All modules', 'Full walkthrough'], ['sara.mutairi', 'System admin', 'sara.mutairi · MFA'], ['omar.haddad', 'Branch admin', 'omar.haddad · MFA'], ['layla.hussain', 'Auditor', 'layla.hussain'], ['khalid.rashidi', 'Doctor', 'khalid.rashidi'], ['maria.santos', 'Nurse', 'maria.santos']];
+  const name = id => (L.user((db.users.find(x => x.login === id) || {}).id) || {}).displayName || id;
   return `<div class="la-demo">
-      <div class="la-demo-h">${icon('flask-conical')}<b class="grow">Prototype demo accounts</b><span>Password <code translate="no">Orbit@2026!</code></span></div>
-      <div>MFA accounts accept any 6 digits.</div>
-      <div class="la-lbl">Roles</div>
-      <div class="la-btns"><button class="btn sm primary" data-d="demo">All modules</button><button class="btn sm" data-d="sara.mutairi">System admin</button><button class="btn sm" data-d="omar.haddad">Branch admin</button><button class="btn sm" data-d="layla.hussain">Auditor</button><button class="btn sm" data-d="khalid.rashidi">Doctor</button><button class="btn sm" data-d="maria.santos">Nurse (warehouse)</button></div>
+      <div class="la-demo-h">${icon('flask-conical')}<b class="grow">Quick sign-in</b><span class="tag">Prototype</span></div>
+      <div style="margin:-4px 0 10px">Pick an account. Password <code translate="no">Orbit@2026!</code>, MFA accepts any 6 digits.</div>
+      <div class="la-roles">${ROLES.map(([id, role, sub]) => `<button type="button" class="rl" data-d="${id}"><span class="avatar ${UI.avatarTone(name(id))}" translate="no">${UI.initials(name(id))}</span><span><b>${esc(role)}</b><small translate="no">${esc(sub)}</small></span></button>`).join('')}</div>
       <div class="la-lbl">Account states</div>
       <div class="la-btns"><button class="btn sm" data-d="fatima.kandari" data-p="Temp#4821">First login</button><button class="btn sm" data-d="bilal.qureshi">No access yet</button><button class="btn sm" data-d="reem.fadhli">Blocked</button><button class="btn sm" data-d="rajesh.kumar">Locked</button></div>
       ${open.length ? `<div class="la-lbl">Open reset links</div><div class="la-btns">${open.map(t => `<a class="btn sm" href="login.html?token=${esc(t.token)}">${esc((L.user(t.userId) || {}).login || '?')} · ${esc(t.by === 'Self' ? 'self-service' : 'by ' + t.by)}</a>`).join('')}</div>` : ''}
-      <div class="la-demo-foot"><span>Five wrong passwords lock an account for 15 minutes. The error message stays generic.</span><button type="button" class="btn sm" id="resetDemo">${icon('rotate-ccw')} Reset demo data</button></div></div>`;
+      <div class="la-demo-foot"><span>Five wrong passwords lock an account for 15 minutes.</span><button type="button" class="btn sm" id="resetDemo">${icon('rotate-ccw')} Reset demo data</button></div></div>`;
 }
 
 function maintHtml() {
@@ -144,22 +229,21 @@ function maintHtml() {
 function viewLogin() {
   pending = null; forced = false;
   $('#card').innerHTML = panel(`
-    <h2>Sign in</h2><p class="sub">Use your ${esc(UI.brandName())} staff account.</p>
+    <h2>Welcome back</h2><p class="sub">Sign in with your ${esc(UI.brandName())} staff account to continue.</p>
     ${maintHtml()}
     ${notice ? `<div class="callout ${notice[0]}" role="status">${icon(notice[1])}<span>${notice[2]}</span></div>` : ''}
     <div class="callout err hidden" id="authErr" role="alert">${icon('circle-alert')}<span>The username or password is not correct, or the account cannot sign in right now. Try again or contact the IT Helpdesk.</span></div>
     <form class="stack" id="f" novalidate autocomplete="on">
-      <div class="field"><label for="uid">Username or email<span class="req">*</span></label><input class="input" id="uid" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
-      ${pwField('pw', 'Password', 'current-password')}
-      <div class="la-row"><span></span><button type="button" class="link-btn" id="forgot">Forgot password?</button></div>
-      <button class="btn primary" id="go" type="submit" disabled>Sign in</button>
+      <div class="field"><label for="uid">Username or email<span class="req">*</span></label><div class="fx">${icon('user-round', 'lead')}<input class="input" id="uid" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name.surname or email"></div></div>
+      <div class="field"><div class="lbl-row"><label for="pw">Password<span class="req">*</span></label><button type="button" class="link-btn" id="forgot">Forgot password?</button></div><div class="fx input-wrap">${icon('lock-keyhole', 'lead')}<input class="input" type="password" id="pw" autocomplete="current-password" placeholder="Your password"><button type="button" class="in-btn" data-eye="pw" aria-label="Show password">${icon('eye')}</button></div></div>
+      <button class="btn primary" id="go" type="submit" disabled>Sign in ${icon('arrow-right')}</button>
     </form>`) + supportHtml + `<div id="demoHost">${demoBox()}</div>`;
   bindEyes($('#card'));
   const uid = $('#uid'), pw = $('#pw'), go = $('#go');
   const upd = () => { go.disabled = !(uid.value.trim() && pw.value); };
   [uid, pw].forEach(i => i.addEventListener('input', upd));
   const bindDemo = () => {
-    $$('[data-d]').forEach(b => b.addEventListener('click', () => { uid.value = b.dataset.d; pw.value = b.dataset.p || 'Orbit@2026!'; upd(); go.focus(); }));
+    $$('[data-d]').forEach(b => b.addEventListener('click', () => { uid.value = b.dataset.d; pw.value = b.dataset.p || 'Orbit@2026!'; upd(); $$('.rl.on').forEach(x => x.classList.remove('on')); b.classList.add('on'); go.focus(); }));
     const sd = $('#showDemo'); if (sd) sd.addEventListener('click', () => { showDemo = true; $('#demoHost').innerHTML = demoBox(); bindDemo(); });
     // Prototype only: clear this demo's saved data (unlocks accounts) and reopen the demo sign-in.
     const rd = $('#resetDemo'); if (rd) rd.addEventListener('click', () => UI.confirm({ title: 'Reset demo data?', body: 'All changes made in this demo are removed, every account is unlocked and you start again with the original data.', confirm: 'Reset', onConfirm: () => { UI.resetDb(); location.replace('login.html?demo=1'); } }));
