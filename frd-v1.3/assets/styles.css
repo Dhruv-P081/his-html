@@ -903,7 +903,7 @@ tr:hover .row-acts, tr:focus-within .row-acts { opacity: 1; }
 
 /* Action toggle pills (permissions) and presets */
 .tpills { display: flex; gap: 6px; flex-wrap: wrap; }
-.tpill { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--card); color: var(--sub); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: all .12s; }
+.tpill { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--card); color: var(--sub); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: all .12s; }
 .tpill .ico { width: 13px; height: 13px; }
 .tpill:hover:not(:disabled) { border-color: var(--primary-light); color: var(--ink); }
 .tpill.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
@@ -1039,3 +1039,108 @@ tr:hover .row-acts, tr:focus-within .row-acts { opacity: 1; }
 .tbl td { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
 .stat { padding: 16px 18px; }
 .stat .st-v { font-size: 22px; }
+
+/* =====================================================================
+   Motion and interaction layer
+   ===================================================================== */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --ease-out: cubic-bezier(.16, 1, .3, 1); }
+
+/* Icon buttons: clear hover and press, colour by meaning (from their label) */
+.icon-btn { transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease), transform .12s var(--ease), box-shadow .15s var(--ease); }
+.icon-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.icon-btn:active { transform: translateY(0) scale(.94); }
+.icon-btn .ico { transition: transform .2s var(--ease); }
+.icon-btn:hover .ico { transform: scale(1.08); }
+.icon-btn:is([aria-label^="Edit" i], [title^="Edit" i], [data-tt^="Edit" i], [aria-label^="Edit" i], [aria-label*="Edit permissions" i]):hover { background: var(--info-bg); color: var(--info); border-color: transparent; }
+.icon-btn:is([aria-label^="History" i], [title^="History" i], [data-tt^="History" i], [aria-label^="History" i], [aria-label*="history" i]):hover { background: var(--violet-bg); color: var(--violet); border-color: transparent; }
+.icon-btn:is([aria-label^="History" i], [title^="History" i], [data-tt^="History" i], [aria-label^="History" i]):hover .ico { transform: rotate(-35deg) scale(1.08); }
+.icon-btn:is([aria-label*="Deactivate" i], [title*="Deactivate" i], [data-tt*="Deactivate" i], [aria-label*="Deactivate" i], [aria-label*="Revoke" i], [title*="Revoke" i], [data-tt*="Revoke" i], [aria-label*="Revoke" i], [aria-label*="Remove" i], [title*="Remove" i], [data-tt*="Remove" i], [aria-label*="Remove" i], [aria-label*="Delete" i], [title*="Delete" i], [data-tt*="Delete" i], [aria-label*="Delete" i], [aria-label*="Block" i], [title*="Block" i], [data-tt*="Block" i], [aria-label*="Block" i], [aria-label*="Disable" i], [title*="Disable" i], [data-tt*="Disable" i], [aria-label*="Disable" i], [aria-label*="End" i][aria-label*="version" i]):hover { background: var(--error-bg); color: var(--error); border-color: transparent; }
+.icon-btn:is([aria-label*="Activate" i]:not([aria-label*="Deactivate" i]), [title*="Activate" i], [data-tt*="Activate" i], [aria-label*="Activate" i]:not([title*="Deactivate" i], [data-tt*="Deactivate" i], [aria-label*="Deactivate" i]), [aria-label*="Approve" i], [title*="Approve" i], [data-tt*="Approve" i], [aria-label*="Approve" i], [aria-label*="Unblock" i], [title*="Grant again" i], [data-tt*="Grant again" i], [aria-label*="Grant again" i]):hover { background: var(--success-bg); color: var(--success); border-color: transparent; }
+.icon-btn:is([aria-label*="Copy" i], [title*="Copy" i], [data-tt*="Copy" i], [aria-label*="Copy" i], [aria-label*="Open" i], [title*="Open" i], [data-tt*="Open" i], [aria-label*="Open" i], [aria-label*="View" i], [title*="View" i], [data-tt*="View" i], [aria-label*="View" i]):hover { background: var(--sel); color: var(--sel-ink); border-color: transparent; }
+.row-acts { opacity: .7; gap: 2px; }
+.row-acts .icon-btn { width: 32px; height: 32px; border-radius: 9px; }
+
+/* Instant tooltip (replaces the slow native one on icon buttons) */
+.tip-pop { position: fixed; z-index: 200; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: #0F1B2D; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 24px rgba(15, 27, 45, .25); opacity: 0; transform: translateY(4px); transition: opacity .12s var(--ease), transform .12s var(--ease); }
+.tip-pop.show { opacity: 1; transform: none; }
+[data-theme="dark"] .tip-pop { background: #E7EDF6; color: #0A1220; }
+
+/* Buttons and controls */
+.btn { transition: background .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease), transform .12s var(--ease), color .15s var(--ease); }
+.btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(.98); box-shadow: none; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn .ico { transition: transform .2s var(--ease); }
+.btn:hover:not(:disabled) .ico { transform: translateX(1px); }
+[dir="rtl"] .btn:hover:not(:disabled) .ico { transform: translateX(-1px); }
+.fchip, .tpill, .presets button, .seg button, .sb-link, .sb-tool, .tp-item, .fchip .n { transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease), transform .12s var(--ease); }
+.fchip:active, .tpill:active:not(:disabled), .presets button:active, .sb-tool:active { transform: scale(.95); }
+.tpill.on { animation: pill-pop .22s var(--ease-out); }
+@keyframes pill-pop { 0% { transform: scale(.9); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+.input, select.input, textarea.input { transition: border-color .15s var(--ease), box-shadow .15s var(--ease), background .15s var(--ease); }
+.input:hover:not(:focus):not(:disabled) { border-color: var(--line-strong); }
+.switch span, .switch span::after { transition: all .2s var(--ease); }
+
+/* Cards and lists */
+button.stat, a.stat, .mod, .hm-f-screen, .scr-card, .card a.card, .rp-card, .ac-card { transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease), background .18s var(--ease); }
+button.stat:hover, a.stat:hover, .hm-f-screen:hover { transform: translateY(-2px); }
+button.stat .st-ico { transition: transform .25s var(--ease-out); }
+button.stat:hover .st-ico { transform: scale(1.08) rotate(-4deg); }
+.scr-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.tbl tbody tr { position: relative; }
+.tbl tbody tr.click:hover td:first-child { box-shadow: inset 3px 0 0 var(--primary-light); }
+[dir="rtl"] .tbl tbody tr.click:hover td:first-child { box-shadow: inset -3px 0 0 var(--primary-light); }
+.tbl tbody tr.click:hover .row-acts { opacity: 1; }
+.sb-link:hover .ico { transform: translateX(2px); }
+.sb-link .ico { transition: transform .18s var(--ease), color .15s var(--ease); }
+[dir="rtl"] .sb-link:hover .ico { transform: translateX(-2px); }
+.tp-item:hover .tile { transform: scale(1.06); }
+.tp-item .tile { transition: transform .2s var(--ease-out); }
+
+/* Tabs underline slides in */
+.tabs button.on::after { animation: tab-in .25s var(--ease-out); transform-origin: center; }
+@keyframes tab-in { from { transform: scaleX(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Page entrance: content rises in, children staggered */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.shell.v3 .page-head { animation: rise .35s var(--ease-out) both; }
+#page > * { animation: rise .4s var(--ease-out) both; }
+#page > *:nth-child(2) { animation-delay: .04s; } #page > *:nth-child(3) { animation-delay: .08s; }
+#page > *:nth-child(4) { animation-delay: .12s; } #page > *:nth-child(5) { animation-delay: .16s; } #page > *:nth-child(n+6) { animation-delay: .2s; }
+.stats > * { animation: rise .4s var(--ease-out) both; }
+.stats > *:nth-child(2) { animation-delay: .05s; } .stats > *:nth-child(3) { animation-delay: .1s; } .stats > *:nth-child(4) { animation-delay: .15s; } .stats > *:nth-child(5) { animation-delay: .2s; }
+.tbl tbody tr { animation: rise .3s var(--ease-out) both; }
+.tbl tbody tr:nth-child(2) { animation-delay: .02s; } .tbl tbody tr:nth-child(3) { animation-delay: .04s; } .tbl tbody tr:nth-child(4) { animation-delay: .06s; }
+.tbl tbody tr:nth-child(5) { animation-delay: .08s; } .tbl tbody tr:nth-child(6) { animation-delay: .1s; } .tbl tbody tr:nth-child(n+7) { animation-delay: .12s; }
+
+/* Overlays */
+.scrim { animation: fade .2s var(--ease) both; }
+.drawer { animation: drawer-in .32s var(--ease-out) both; }
+@keyframes drawer-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+[dir="rtl"] .drawer { animation-name: drawer-in-rtl; }
+@keyframes drawer-in-rtl { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.drawer .psec, .drawer .card { animation: rise .35s var(--ease-out) both; }
+.drawer .psec:nth-child(2) { animation-delay: .05s; } .drawer .psec:nth-child(3) { animation-delay: .1s; } .drawer .psec:nth-child(n+4) { animation-delay: .14s; }
+.modal { animation: modal-in .24s var(--ease-out) both; }
+@keyframes modal-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.97); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.toast { animation: toast-in .3s var(--ease-out) both; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-10px) scale(.98); } to { opacity: 1; transform: none; } }
+.menu, .palette { animation: rise .18s var(--ease-out) both; }
+.changebar { animation: rise .3s var(--ease-out) both; }
+.badge .dot, .dot.ok { box-shadow: 0 0 0 0 transparent; }
+.badge.b-ok::before { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Row action buttons built as ghost buttons get the same hover language as icon buttons */
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost { min-width: 32px; height: 32px; padding: 0 8px; border-radius: 9px; color: var(--mute); border-color: transparent; background: transparent; }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost:hover:not(:disabled) { background: var(--hover); color: var(--ink); box-shadow: var(--shadow); }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost:is([aria-label^="Edit" i], [title^="Edit" i], [data-tt^="Edit" i], [aria-label^="Edit" i]):hover:not(:disabled) { background: var(--info-bg); color: var(--info); }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost:is([aria-label^="History" i], [title^="History" i], [data-tt^="History" i], [aria-label^="History" i]):hover:not(:disabled) { background: var(--violet-bg); color: var(--violet); }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost:is([aria-label^="History" i], [title^="History" i], [data-tt^="History" i], [aria-label^="History" i]):hover .ico { transform: rotate(-35deg) scale(1.08); }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost:is(.danger, [title*="Deactivate" i], [data-tt*="Deactivate" i], [aria-label*="Deactivate" i], [title*="Revoke" i], [data-tt*="Revoke" i], [aria-label*="Revoke" i], [title*="Remove" i], [data-tt*="Remove" i], [aria-label*="Remove" i], [title*="Block" i], [data-tt*="Block" i], [aria-label*="Block" i], [title*="Disable" i], [data-tt*="Disable" i], [aria-label*="Disable" i]):hover:not(:disabled) { background: var(--error-bg); color: var(--error); }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost:is([title^="Activate" i], [data-tt^="Activate" i], [aria-label^="Activate" i], [title*="Approve" i], [data-tt*="Approve" i], [aria-label*="Approve" i], [title*="Unblock" i], [data-tt*="Unblock" i], [aria-label*="Unblock" i], [title*="Grant again" i], [data-tt*="Grant again" i], [aria-label*="Grant again" i]):hover:not(:disabled) { background: var(--success-bg); color: var(--success); }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost:is([title*="Copy" i], [data-tt*="Copy" i], [aria-label*="Copy" i], [title*="Open" i], [data-tt*="Open" i], [aria-label*="Open" i], [title*="View" i], [data-tt*="View" i], [aria-label*="View" i], [title*="permissions" i], [data-tt*="permissions" i], [aria-label*="permissions" i]):hover:not(:disabled) { background: var(--sel); color: var(--sel-ink); }
+:is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost .ico { width: 17px; height: 17px; }

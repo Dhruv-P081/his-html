@@ -1088,6 +1088,26 @@
   }
   function applyOpsOn(d, ops) { ops.forEach(op => { const list = d[op.list] = d[op.list] || []; if (op.add) list.push(JSON.parse(JSON.stringify(op.add))); else { const r = list.find(x => x.id === op.id); if (r) Object.assign(r, JSON.parse(JSON.stringify(op.patch))); } }); }
 
+  /* Instant tooltips for icon buttons: reuse their title text, keep it for screen readers via aria-label. */
+  (function tooltips() {
+    let tip = null, cur = null;
+    const show = (el) => {
+      const t = el.getAttribute('data-tt') || el.getAttribute('title');
+      if (!t) return;
+      if (el.hasAttribute('title')) { el.setAttribute('data-tt', t); el.removeAttribute('title'); }
+      if (!tip) { tip = document.createElement('div'); tip.className = 'tip-pop'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); }
+      tip.textContent = t; cur = el;
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth;
+      tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+      tip.style.top = (r.top - 34 < 8 ? r.bottom + 8 : r.top - 34) + 'px';
+      requestAnimationFrame(() => tip && tip.classList.add('show'));
+    };
+    const hide = () => { cur = null; if (tip) tip.classList.remove('show'); };
+    document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('.icon-btn, .sb-tool, .tpill[title], [data-tt], :is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost'); if (el && el !== cur) show(el); else if (!el && cur) hide(); });
+    document.addEventListener('focusin', (e) => { const el = e.target.closest && e.target.closest('.icon-btn, .sb-tool, :is(.row-acts, .mx-acts, td.actions, .acts) .btn.ghost'); if (el) show(el); });
+    ['focusout', 'scroll', 'click'].forEach(ev => document.addEventListener(ev, hide, true));
+  })();
+
   window.UI = { THEMES, themeColours, applyBrand, brandLogo, brandName, maintState, fmtLocal, ROOT, R, relPath, ageOf, moduleScreens, visibleModules, openPalette, db, save, resetDb, by, L, uid, today, nowStamp, esc, icon, $, $$, initials, param, fmtDate, badge, tupleText, ctxKey, contextsFor, permsFor, optionById, can, assignmentUsable, isActiveOn,
     session, setSession, clearSession, me, audit, toast, drawer, confirm, page, table, field, showErrors, CODE_RE, normCode, validUrl, EMAIL_RE, PHONE_RE,
     historyDrawer, statusToggle, lastUpdated, codeName, prefs, savePrefs, contextPicker, effectiveRule, passwordRules, pwField, bindEyes, hasAnyAdmin, ADMIN_OPTS, rolesLabel,
