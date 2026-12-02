@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=c8c49531df">
-<script src="assets/icons.js?v=c8c49531df"></script><script src="assets/data.js?v=c8c49531df"></script><script src="assets/data-core.js?v=c8c49531df"></script><script src="assets/data-settings.js?v=c8c49531df"></script><script src="assets/i18n-ar.js?v=c8c49531df"></script><script src="assets/i18n.js?v=c8c49531df"></script><script src="assets/ui.js?v=c8c49531df"></script>
+<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
+<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script>
 <style>
 /* Sign-in page: premium split layout. Left = brand showcase, right = clean form. */
 .auth { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); min-height: 100vh; }
@@ -135,6 +135,20 @@
 .la-showdemo .link-btn { font-weight: 600; color: var(--mute); font-size: 12.5px; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .auth-art::after, .glass, .auth-card { animation: none !important; } }
+
+
+/* Split design polish */
+.auth-form { background: linear-gradient(180deg, #FFFFFF 0%, #F7F9FC 100%); }
+[data-theme="dark"] .auth-form { background: var(--card); }
+.auth-card .btn.primary:disabled { background: #E9EEF4 !important; color: #94A3B8 !important; opacity: 1; filter: none; box-shadow: none; }
+[data-theme="dark"] .auth-card .btn.primary:disabled { background: var(--soft) !important; color: var(--mute) !important; }
+.auth-card .btn.primary:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 14px 28px -12px color-mix(in srgb, var(--primary) 75%, transparent); }
+.auth-card .support { display: flex; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 18px 2px 0; margin-top: 26px; }
+.auth-card .support .sup-more { display: inline; }
+.auth-lang .lang-btn { background: var(--card); border: 1px solid var(--line); border-radius: 999px; height: 34px; padding: 0 14px; color: var(--sub); }
+.auth-lang .lang-btn:hover { color: var(--ink); border-color: var(--line-strong); }
+.la-stage { margin-top: 4px; }
+.glass { transition: transform .3s; }
 </style>
 </head>
 <body>
@@ -179,7 +193,7 @@ $('#authFoot').textContent = '© 2026 ' + UI.brandName() + ' · For authorized h
 const Q = new URLSearchParams(location.search);
 const S = db.support;
 /* Support information (FRD 2): system name and helpdesk only. No account or patient information before sign-in. */
-const supportHtml = `<div class="support">${icon('headset')}<div><b style="color:var(--ink)">Need help signing in?</b> Call the IT Helpdesk on ${esc(S.phone)} or email <a href="mailto:${esc(S.email)}">${esc(S.email)}</a>.<br>${esc(S.hours)}</div></div>`;
+const supportHtml = `<div class="support">${icon('headset')}<div><b style="color:var(--ink)">Need help?</b> IT Helpdesk ${esc(S.phone)} · <a href="mailto:${esc(S.email)}">${esc(S.email)}</a><span class="sup-more"><br>${esc(S.hours)}</span></div></div>`;
 const notice = (() => {
   if (Q.get('out')) return ['ok', 'circle-check', 'You have signed out. Your session has ended.'];
   if (Q.get('idle')) return ['warn', 'clock', 'You were signed out after a period of inactivity.'];
@@ -266,7 +280,7 @@ function homeBranch(u) {
 function fail(u, why) {
   audit('Login failure', 'Session', { id: u ? u.id : 'unknown', label: u ? u.login : 'unknown' }, [], { actor: u ? u.login : 'unknown', outcome: 'Failure', reason: why });
   $('#authErr').classList.remove('hidden');
-  $('#pw').value = ''; $('#go').innerHTML = 'Sign in'; $('#go').disabled = true; $('#pw').focus();
+  $('#pw').value = ''; $('#go').innerHTML = 'Sign in ' + icon('arrow-right'); $('#go').disabled = true; $('#pw').focus();
 }
 
 /* An administrator-initiated reset that has not been completed forces a new password, like a first login. */
