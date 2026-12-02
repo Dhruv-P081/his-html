@@ -22,32 +22,32 @@
   delete branches[4].companyIdFix;
 
   const clinics = [
-    { id: 'cl_01', code: 'CARD', name: 'Cardiology', status: 'Active' },
-    { id: 'cl_02', code: 'PED', name: 'Paediatrics', status: 'Active' },
-    { id: 'cl_03', code: 'ORTH', name: 'Orthopaedics', status: 'Active' },
-    { id: 'cl_04', code: 'DERM', name: 'Dermatology', status: 'Active' },
-    { id: 'cl_05', code: 'IM', name: 'Internal Medicine', status: 'Active' },
-    { id: 'cl_06', code: 'OBG', name: 'Obstetrics and Gynaecology', status: 'Active' },
-    { id: 'cl_07', code: 'ENT', name: 'ENT', status: 'Active' },
-    { id: 'cl_08', code: 'GS', name: 'General Surgery', status: 'Active' },
-    { id: 'cl_09', code: 'OPH', name: 'Ophthalmology', status: 'Inactive' },
+    { id: 'cl_01', code: 'CARD', name: 'Cardiology', companyId: 'co_01', status: 'Active' },
+    { id: 'cl_02', code: 'PED', name: 'Paediatrics', companyId: 'co_01', status: 'Active' },
+    { id: 'cl_03', code: 'ORTH', name: 'Orthopaedics', companyId: 'co_02', status: 'Active' },
+    { id: 'cl_04', code: 'DERM', name: 'Dermatology', companyId: 'co_01', status: 'Active' },
+    { id: 'cl_05', code: 'IM', name: 'Internal Medicine', companyId: 'co_01', status: 'Active' },
+    { id: 'cl_06', code: 'OBG', name: 'Obstetrics and Gynaecology', companyId: 'co_01', status: 'Active' },
+    { id: 'cl_07', code: 'ENT', name: 'ENT', companyId: 'co_01', status: 'Active' },
+    { id: 'cl_08', code: 'GS', name: 'General Surgery', companyId: 'co_01', status: 'Active' },
+    { id: 'cl_09', code: 'OPH', name: 'Ophthalmology', companyId: 'co_01', status: 'Inactive' },
   ];
 
   const employees = [
-    { id: 'emp_1001', empNo: 'E-1001', name: 'Sara Al-Mutairi', designation: 'IT Systems Manager', branchId: 'br_01', education: 'MSc Information Systems, Kuwait University', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1002', empNo: 'E-1002', name: 'Dr. Khalid Al-Rashidi', designation: 'Consultant Cardiologist', branchId: 'br_01', education: 'MBBS, MD Cardiology (Cairo University); Fellowship, Royal College of Physicians', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1003', empNo: 'E-1003', name: 'Dr. Noura Al-Enezi', designation: 'Specialist Paediatrician', branchId: 'br_01', education: 'MBBS (Kuwait University); Arab Board in Paediatrics', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1004', empNo: 'E-1004', name: 'Maria Santos', designation: 'Charge Nurse', branchId: 'br_01', education: 'BSc Nursing (University of the Philippines)', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1005', empNo: 'E-1005', name: 'Omar Haddad', designation: 'Branch Administrator', branchId: 'br_02', education: 'BBA, American University of Kuwait', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1006', empNo: 'E-1006', name: 'Ahmed Farouk', designation: 'Pharmacist', branchId: 'br_01', education: 'BPharm (Alexandria University)', hrStatus: 'Pending separation', lastWorkingDate: '2026-11-30', lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1001', empNo: 'E-1001', name: 'Sara Al-Mutairi', designation: 'IT Systems Manager', branchId: 'br_01', hrHodOf: 'dp_05', education: 'MSc Information Systems, Kuwait University', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1002', empNo: 'E-1002', name: 'Dr. Khalid Al-Rashidi', designation: 'Consultant Cardiologist', branchId: 'br_01', hrHodOf: 'dp_01', education: 'MBBS, MD Cardiology (Cairo University); Fellowship, Royal College of Physicians', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1003', empNo: 'E-1003', name: 'Dr. Noura Al-Enezi', designation: 'Specialist Paediatrician', branchId: 'br_01', hrHodOf: 'dp_02', education: 'MBBS (Kuwait University); Arab Board in Paediatrics', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1004', empNo: 'E-1004', name: 'Maria Santos', designation: 'Charge Nurse', branchId: 'br_01', hrHodOf: 'dp_03', education: 'BSc Nursing (University of the Philippines)', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1005', empNo: 'E-1005', name: 'Omar Haddad', designation: 'Branch Administrator', branchId: 'br_02', hrHodOf: 'dp_08', education: 'BBA, American University of Kuwait', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1006', empNo: 'E-1006', name: 'Ahmed Farouk', designation: 'Pharmacist', branchId: 'br_01', hrHodOf: 'dp_04', education: 'BPharm (Alexandria University)', hrStatus: 'Pending separation', lastWorkingDate: '2026-11-30', lastSync: '2026-11-25 02:00' },
     { id: 'emp_1007', empNo: 'E-1007', name: 'Rajesh Kumar', designation: 'Storekeeper', branchId: 'br_01', education: 'BCom (University of Kerala)', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
     { id: 'emp_1008', empNo: 'E-1008', name: 'Fatima Al-Kandari', designation: 'Receptionist', branchId: 'br_02', education: 'Diploma in Office Management', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1009', empNo: 'E-1009', name: 'Hassan Bukhari', designation: 'Lab Technologist', branchId: 'br_01', education: 'BSc Medical Laboratory Science', hrStatus: 'Separated', lastWorkingDate: '2026-10-31', lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1010', empNo: 'E-1010', name: 'Dr. Yousef Al-Shammari', designation: 'Registrar, Orthopaedics', branchId: 'br_04', education: 'MBBS (Jordan University of Science and Technology)', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-24 02:00' },
+    { id: 'emp_1009', empNo: 'E-1009', name: 'Hassan Bukhari', designation: 'Lab Technologist', branchId: 'br_01', hrHodOf: 'dp_06', education: 'BSc Medical Laboratory Science', hrStatus: 'Separated', lastWorkingDate: '2026-10-31', lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1010', empNo: 'E-1010', name: 'Dr. Yousef Al-Shammari', designation: 'Registrar, Orthopaedics', branchId: 'br_04', hrHodOf: 'dp_09', education: 'MBBS (Jordan University of Science and Technology)', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-24 02:00' },
     { id: 'emp_1011', empNo: 'E-1011', name: 'Layla Hussain', designation: 'Internal Auditor', branchId: 'br_01', education: 'ACCA, BSc Accounting', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
     { id: 'emp_1012', empNo: 'E-1012', name: 'Mona Al-Ajmi', designation: 'Company Administrator', branchId: 'br_04', education: 'BSc Computer Science', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-24 02:00' },
-    { id: 'emp_1013', empNo: 'E-1013', name: 'Dr. Reem Al-Fadhli', designation: 'Consultant Dermatologist', branchId: 'br_02', education: 'MBBS, MRCP (UK), Diploma in Dermatology', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
-    { id: 'emp_1014', empNo: 'E-1014', name: 'Bilal Qureshi', designation: 'Radiographer', branchId: 'br_01', education: 'BSc Radiography', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1013', empNo: 'E-1013', name: 'Dr. Reem Al-Fadhli', designation: 'Consultant Dermatologist', branchId: 'br_02', hrHodOf: 'dp_07', education: 'MBBS, MRCP (UK), Diploma in Dermatology', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
+    { id: 'emp_1014', hrAvailable: false, empNo: 'E-1014', name: 'Bilal Qureshi', designation: 'Radiographer', branchId: 'br_01', education: 'BSc Radiography', hrStatus: 'Active', lastWorkingDate: null, lastSync: '2026-11-25 02:00' },
   ];
 
   const accounts = [
@@ -260,26 +260,49 @@
         { id: 'admin.system.settings', name: 'App Settings', acts: ['view', 'edit', 'approve'], page: 'settings.html', icon: 'settings' } ] },
       { id: 'admin.reports', name: 'Reports and audit', opts: [
         { id: 'admin.reports.view', name: 'Administration Reports', acts: ['view', 'print'], page: 'reports.html', icon: 'chart-column' },
-        { id: 'admin.reports.audit', name: 'Audit Log', acts: ['view'], page: 'audit.html', icon: 'history' } ] } ] },
+        { id: 'admin.reports.audit', name: 'Audit Log', acts: ['view', 'print'], page: 'audit.html', icon: 'history' },
+        /* FRD 12: access to each report and its export is permissioned separately (view = open, print = export or print). */
+        { id: 'admin.reports.rpt01', name: 'RPT-01 Organization directory', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt02', name: 'RPT-02 Department and warehouse directory', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt03', name: 'RPT-03 User access register', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt04', name: 'RPT-04 Role permission matrix', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt05', name: 'RPT-05 Privileged access review', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt06', name: 'RPT-06 Login activity', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt07', name: 'RPT-07 Administrative change history', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt08', name: 'RPT-08 Expiring and inactive access', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt12', name: 'RPT-12 Employee user lifecycle', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt13', name: 'RPT-13 Professional user directory', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt14', name: 'RPT-14 Department account mapping', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt15', name: 'RPT-15 Default access review', acts: ['view', 'print'], nav: false, icon: 'file-text' },
+        { id: 'admin.reports.rpt16', name: 'RPT-16 Password reset trail', acts: ['view', 'print'], nav: false, icon: 'file-text' } ] } ] },
   ];
+
+  /* FRD v1.3 scope: Login, Home page and Administration only. The other modules stay in the
+   * authorization catalogue (FRD 8A: module names and permission identifiers), but their screens
+   * are specified in separate documents, so they have no pages here. App Settings is not in FRD v1.3. */
+  modules.forEach(m => {
+    if (m.id === 'admin') { m.subs = m.subs.filter(s => s.id !== 'admin.system'); return; }
+    delete m.home; m.frdScope = false;
+    m.subs.forEach(s => s.opts.forEach(o => { delete o.page; }));
+  });
 
   /* Role permissions: optionId -> list of action keys. */
   const allAdmin = {};
   modules.find(m => m.id === 'admin').subs.forEach(s => s.opts.forEach(o => { allAdmin[o.id] = o.acts.slice(); }));
   const pick = (ids, acts) => ids.reduce((m, id) => (m[id] = acts, m), {});
   const roles = [
-    { id: 'ro_sys', code: 'SYS_ADMIN', name: 'System Administrator', scope: 'System', companyId: null, status: 'Active', protected: true, privileged: true, owner: 'Tibbi IT Governance', description: 'Setup and privileged configuration. Protected role.', perms: Object.assign({}, allAdmin), updatedBy: 'System Setup', updatedAt: '2026-10-01 08:00', version: 1 },
-    { id: 'ro_coadm', code: 'CO_ADMIN', name: 'Company Administrator', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: true, owner: 'Fahad Al-Sabah', description: 'Approved company and branch maintenance.', perms: Object.assign(pick(['admin.org.company', 'admin.masters.dept', 'admin.masters.wh'], ['add', 'edit', 'view', 'print']), pick(['admin.org.rules'], ['view']), pick(['admin.reports.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-04 10:20', version: 3 },
-    { id: 'ro_bradm', code: 'BR_ADMIN', name: 'Branch Administrator', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Fahad Al-Sabah', description: 'Branch masters for assigned branches.', perms: Object.assign(pick(['admin.masters.dept', 'admin.masters.wh'], ['add', 'edit', 'view']), pick(['admin.org.company'], ['view']), pick(['admin.reports.view'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-04 10:25', version: 2 },
-    { id: 'ro_access', code: 'ACCESS_ADMIN', name: 'Access Administrator', scope: 'System', companyId: null, status: 'Active', protected: false, privileged: true, owner: 'Tibbi IT Governance', description: 'User and access administration.', perms: Object.assign(pick(['admin.security.users'], ['add', 'edit', 'view', 'print', 'admin']), pick(['admin.security.mapping'], ['add', 'edit', 'view', 'cancel']), pick(['admin.security.roles'], ['view']), pick(['admin.reports.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-06 14:00', version: 4 },
-    { id: 'ro_audit', code: 'AUDITOR', name: 'Auditor', scope: 'System', companyId: null, status: 'Active', protected: false, privileged: false, owner: 'Internal Audit', description: 'Read-only audit and permitted reports.', perms: Object.assign(pick(['admin.reports.view'], ['view', 'print']), pick(['admin.reports.audit'], ['view']), pick(['admin.security.roles', 'admin.security.users', 'admin.org.company'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-06 14:05', version: 1 },
-    { id: 'ro_doc', code: 'DOCTOR', name: 'Doctor', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Medical Director', description: 'Clinical consultation and orders.', perms: Object.assign(pick(['emr.consult.note', 'emr.consult.rx'], ['add', 'edit', 'view', 'print']), pick(['emr.consult.orders'], ['add', 'edit', 'view', 'cancel']), pick(['appointments.book.slot'], ['view']), pick(['lab.work.result', 'radiology.exam.report'], ['view']), pick(['nursing.ward.vitals'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:00', version: 2 },
-    { id: 'ro_nurse', code: 'NURSE', name: 'Staff Nurse', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Director of Nursing', description: '', perms: Object.assign(pick(['nursing.ward.vitals', 'nursing.ward.handover'], ['add', 'edit', 'view']), pick(['nursing.ward.mar'], ['add', 'view', 'verify']), pick(['emr.consult.note'], ['view']), pick(['material.stock.req'], ['add', 'view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:10', version: 1 },
-    { id: 'ro_store', code: 'STORE_VIEW', name: 'Store Viewer', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Supply Chain Manager', description: 'View stock in assigned warehouses.', perms: pick(['material.stock.view', 'material.stock.req'], ['view']), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:20', version: 1 },
-    { id: 'ro_storekeeper', code: 'STOREKEEPER', name: 'Storekeeper', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Supply Chain Manager', description: '', perms: Object.assign(pick(['material.stock.issue'], ['add', 'view', 'print']), pick(['material.stock.req'], ['view', 'approve']), pick(['material.stock.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:22', version: 1 },
-    { id: 'ro_recep', code: 'RECEPTION', name: 'Receptionist', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Patient Services Manager', description: '', perms: Object.assign(pick(['reception.reg.patient'], ['add', 'edit', 'view', 'print']), pick(['reception.visit.opd', 'appointments.book.slot'], ['add', 'edit', 'view', 'cancel', 'print']), pick(['finance.bill.receipt'], ['add', 'view', 'print'])), updatedBy: 'Omar Haddad', updatedAt: '2026-11-09 09:00', version: 1 },
-    { id: 'ro_pharm', code: 'PHARMACIST', name: 'Pharmacist', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Head of Pharmacy', description: '', perms: Object.assign(pick(['pharmacy.disp.op'], ['add', 'view', 'cancel', 'print', 'verify']), pick(['pharmacy.disp.ret'], ['add', 'view']), pick(['emr.consult.rx'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:30', version: 1 },
-    { id: 'ro_old', code: 'LEGACY_CLERK', name: 'Legacy Clerk', scope: 'Company', companyId: 'co_01', status: 'Inactive', protected: false, privileged: false, owner: '', description: 'Replaced by Receptionist.', perms: pick(['reception.reg.patient'], ['view']), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-10-15 12:00', version: 2, deactivationReason: 'Replaced by RECEPTION role', deactivatedAt: '2026-10-15' },
+    { id: 'ro_sys', code: 'SYS_ADMIN', adminLevel: 'System', name: 'System Administrator', scope: 'System', companyId: null, status: 'Active', protected: true, privileged: true, owner: 'Tibbi IT Governance', description: 'Setup and privileged configuration. Protected role.', perms: Object.assign({}, allAdmin), updatedBy: 'System Setup', updatedAt: '2026-10-01 08:00', version: 1 },
+    { id: 'ro_coadm', code: 'CO_ADMIN', adminLevel: 'Company', name: 'Company Administrator', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: true, owner: 'Fahad Al-Sabah', description: 'Approved company and branch maintenance.', perms: Object.assign(pick(['admin.org.company', 'admin.masters.dept', 'admin.masters.wh'], ['add', 'edit', 'view', 'print']), pick(['admin.org.rules'], ['view']), pick(['admin.reports.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-04 10:20', version: 3 },
+    { id: 'ro_bradm', code: 'BR_ADMIN', adminLevel: 'Branch', name: 'Branch Administrator', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Fahad Al-Sabah', description: 'Branch masters for assigned branches.', perms: Object.assign(pick(['admin.masters.dept', 'admin.masters.wh'], ['add', 'edit', 'view']), pick(['admin.org.company'], ['view']), pick(['admin.reports.view'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-04 10:25', version: 2 },
+    { id: 'ro_access', code: 'ACCESS_ADMIN', adminLevel: 'Company', name: 'Access Administrator', scope: 'System', companyId: null, status: 'Active', protected: false, privileged: true, owner: 'Tibbi IT Governance', description: 'User and access administration.', perms: Object.assign(pick(['admin.security.users'], ['add', 'edit', 'view', 'print', 'admin']), pick(['admin.security.mapping'], ['add', 'edit', 'view', 'cancel']), pick(['admin.security.roles'], ['view']), pick(['admin.reports.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-06 14:00', version: 4 },
+    { id: 'ro_audit', code: 'AUDITOR', adminLevel: 'System', name: 'Auditor', scope: 'System', companyId: null, status: 'Active', protected: false, privileged: false, owner: 'Internal Audit', description: 'Read-only audit and permitted reports.', perms: Object.assign(pick(['admin.reports.view'], ['view', 'print']), pick(['admin.reports.audit'], ['view']), pick(['admin.security.roles', 'admin.security.users', 'admin.org.company'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-06 14:05', version: 1 },
+    { id: 'ro_doc', code: 'DOCTOR', adminLevel: 'Branch', name: 'Doctor', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Medical Director', description: 'Clinical consultation and orders.', perms: Object.assign(pick(['emr.consult.note', 'emr.consult.rx'], ['add', 'edit', 'view', 'print']), pick(['emr.consult.orders'], ['add', 'edit', 'view', 'cancel']), pick(['appointments.book.slot'], ['view']), pick(['lab.work.result', 'radiology.exam.report'], ['view']), pick(['nursing.ward.vitals'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:00', version: 2 },
+    { id: 'ro_nurse', code: 'NURSE', adminLevel: 'Branch', name: 'Staff Nurse', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Director of Nursing', description: '', perms: Object.assign(pick(['nursing.ward.vitals', 'nursing.ward.handover'], ['add', 'edit', 'view']), pick(['nursing.ward.mar'], ['add', 'view', 'verify']), pick(['emr.consult.note'], ['view']), pick(['material.stock.req'], ['add', 'view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:10', version: 1 },
+    { id: 'ro_store', code: 'STORE_VIEW', adminLevel: 'Branch', name: 'Store Viewer', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Supply Chain Manager', description: 'View stock in assigned warehouses.', perms: pick(['material.stock.view', 'material.stock.req'], ['view']), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:20', version: 1 },
+    { id: 'ro_storekeeper', code: 'STOREKEEPER', adminLevel: 'Branch', name: 'Storekeeper', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Supply Chain Manager', description: '', perms: Object.assign(pick(['material.stock.issue'], ['add', 'view', 'print']), pick(['material.stock.req'], ['view', 'approve']), pick(['material.stock.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:22', version: 1 },
+    { id: 'ro_recep', code: 'RECEPTION', adminLevel: 'Branch', name: 'Receptionist', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Patient Services Manager', description: '', perms: Object.assign(pick(['reception.reg.patient'], ['add', 'edit', 'view', 'print']), pick(['reception.visit.opd', 'appointments.book.slot'], ['add', 'edit', 'view', 'cancel', 'print']), pick(['finance.bill.receipt'], ['add', 'view', 'print'])), updatedBy: 'Omar Haddad', updatedAt: '2026-11-09 09:00', version: 1 },
+    { id: 'ro_pharm', code: 'PHARMACIST', adminLevel: 'Branch', name: 'Pharmacist', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Head of Pharmacy', description: '', perms: Object.assign(pick(['pharmacy.disp.op'], ['add', 'view', 'cancel', 'print', 'verify']), pick(['pharmacy.disp.ret'], ['add', 'view']), pick(['emr.consult.rx'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:30', version: 1 },
+    { id: 'ro_old', code: 'LEGACY_CLERK', adminLevel: 'Branch', name: 'Legacy Clerk', scope: 'Company', companyId: 'co_01', status: 'Inactive', protected: false, privileged: false, owner: '', description: 'Replaced by Receptionist.', perms: pick(['reception.reg.patient'], ['view']), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-10-15 12:00', version: 2, deactivationReason: 'Replaced by RECEPTION role', deactivatedAt: '2026-10-15' },
   ];
 
   /* Clinical and operational roles get their module screens (prototype defaults). */
@@ -295,11 +318,11 @@
   grant('ro_pharm', ['pharmacy'], noSetup);
   grant('ro_storekeeper', ['material'], noSetup);
   grant('ro_audit', ['incident', 'finance'], (o) => /reports|register|statements/.test(o.id) ? ['view', 'print'] : null);
-  roles.push({ id: 'ro_demo', code: 'DEMO_ALL', name: 'Demo: All Modules', scope: 'System', companyId: null, status: 'Active', protected: true, privileged: true, owner: 'Prototype only', description: 'Prototype walkthrough role with every screen of every module. Not a production role.', perms: {}, updatedBy: 'System Setup', updatedAt: '2026-11-25 09:00', version: 1 });
+  roles.push({ id: 'ro_demo', code: 'DEMO_ALL', adminLevel: 'System', name: 'Demo: All Modules', scope: 'System', companyId: null, status: 'Active', protected: true, privileged: true, owner: 'Prototype only', description: 'Prototype walkthrough role with every screen of every module. Not a production role.', perms: {}, updatedBy: 'System Setup', updatedAt: '2026-11-25 09:00', version: 1 });
   modules.forEach(m => grant('ro_demo', [m.id], (o) => o.acts.slice()));
 
   const languages = ['Arabic', 'English', 'Hindi', 'Urdu', 'Tagalog', 'French', 'Malayalam'];
-  const services = ['Consultation', 'ECG', 'Echocardiography', 'Stress test', 'Vaccination', 'Well-baby check', 'Joint injection', 'Fracture care', 'Skin biopsy', 'Laser therapy', 'Home visit'];
+  const services = ['Consultation', 'ECG', 'Echocardiography', 'Stress test', 'Vaccination', 'Well-baby check', 'Joint injection', 'Fracture care', 'Skin biopsy', 'Laser therapy', 'Home visit', { name: 'Telephone follow-up', status: 'Inactive' }];
   const classifications = ['Consultant', 'Specialist', 'Registrar', 'Senior Registrar', 'Resident', 'Staff Nurse', 'Charge Nurse', 'Technologist', 'Administrator', 'Other'];
 
   const users = [
@@ -322,7 +345,7 @@
   ];
 
   /* Access assignments (Section 10): one explicit tuple each. */
-  users.push({ id: 'us_17', login: 'demo', displayName: 'Hospital Demo', type: 'Employee', empId: null, email: 'demo@tibbihealth.example', mobile: '+965 9900 1017', authSource: 'Local', status: 'Active', activeFrom: '2026-10-01', activeTo: '', classification: 'Administrator', isDoctor: false, isNurse: false, isTech: false, admitting: false, mobileDisplay: false, blocked: false, blockReason: '', expiry: '', languages: ['Arabic', 'English'], services: [], details: 'Prototype walkthrough account with every module.', education: '', flags: { a: false, b: false, c: '' }, lastLogin: '2026-11-25 08:00', mfa: false, hasPhoto: false, hasSignature: false, updatedBy: 'System Setup', updatedAt: '2026-11-25 09:00', version: 1, firstLogin: false, demoPassword: 'Orbit@2026!' });
+  users.push({ id: 'us_17', login: 'demo', displayName: 'Hospital Demo', type: 'Non Employee', empId: null, email: 'demo@tibbihealth.example', mobile: '+965 9900 1017', authSource: 'Local', status: 'Active', activeFrom: '2026-10-01', activeTo: '', classification: 'Administrator', isDoctor: false, isNurse: false, isTech: false, admitting: false, mobileDisplay: false, blocked: false, blockReason: '', expiry: '', languages: ['Arabic', 'English'], services: [], details: 'Prototype walkthrough account with every module.', education: '', flags: { a: false, b: false, c: '' }, lastLogin: '2026-11-25 08:00', mfa: false, hasPhoto: false, hasSignature: false, updatedBy: 'System Setup', updatedAt: '2026-11-25 09:00', version: 1, firstLogin: false, demoPassword: 'Orbit@2026!' });
   const assignments = [
     { id: 'as_01', userId: 'us_01', companyId: 'co_01', branchId: 'br_01', deptId: 'dp_05', clinicId: null, warehouseId: null, roleId: 'ro_sys', from: '2026-10-01', to: '', status: 'Active', grantor: 'System Setup', reason: 'First administrator at go-live', at: '2026-10-01 08:00', isDefault: true },
     { id: 'as_02', userId: 'us_01', companyId: 'co_01', branchId: 'br_02', deptId: 'dp_08', clinicId: null, warehouseId: null, roleId: 'ro_access', from: '2026-10-10', to: '', status: 'Active', grantor: 'System Setup', reason: 'Covers Hawalli onboarding', at: '2026-10-10 10:00', isDefault: false },
@@ -443,5 +466,26 @@
     { id: 'RPT-16', name: 'Password reset trail', icon: 'lock', filters: 'Date range, administrator, target user, outcome', purpose: 'Request time, reason, administrator, target user and outcome; never credentials or tokens.' },
   ];
 
-  window.SEED = { TODAY, companies, branches, clinics, employees, accounts, departments, warehouses, modules, ACTIONS: A, ACTION_KEYS: ALL, roles, languages, profileServices: services, classifications, users, assignments, associations, rules, ruleVersions, audit, loginEvents, resetTrail, reports, support: { phone: '+965 2222 1999', email: 'it.helpdesk@tibbihealth.example', hours: 'Sunday to Thursday, 7:00 to 19:00. Out of hours: extension 1999.' } };
+  /* Standard fields: created by / created at for every master record (seeded from the first known change). */
+  [companies, branches, departments, warehouses, roles, users, assignments].forEach(list => list.forEach(r => {
+    if (!r.createdAt) { r.createdAt = r.updatedAt || r.grantedAt || r.from || '2026-10-01 08:00'; r.createdBy = r.updatedBy || r.grantedBy || 'System Setup'; }
+  }));
+  modules.forEach(m => { m.status = m.status || 'Active'; });
+  /* Report rights follow the role's Administration Reports rights; audit export only for audit roles. */
+  const RPT_IDS = ['admin.reports.rpt01', 'admin.reports.rpt02', 'admin.reports.rpt03', 'admin.reports.rpt04', 'admin.reports.rpt05', 'admin.reports.rpt06', 'admin.reports.rpt07', 'admin.reports.rpt08', 'admin.reports.rpt12', 'admin.reports.rpt13', 'admin.reports.rpt14', 'admin.reports.rpt15', 'admin.reports.rpt16'];
+  roles.forEach(r => {
+    const p = r.perms || {};
+    if (p['admin.reports.view']) RPT_IDS.forEach(id => { if (!p[id]) p[id] = p['admin.reports.view'].slice(); });
+    if (p['admin.reports.audit'] && ['ro_sys', 'ro_demo', 'ro_audit'].includes(r.id) && !p['admin.reports.audit'].includes('print')) p['admin.reports.audit'] = p['admin.reports.audit'].concat('print');
+  });
+  /* Access Administrators decide access-mapping approvals (maker-checker, FRD 11). */
+  const acc = roles.find(r => r.id === 'ro_access');
+  if (acc && acc.perms && acc.perms['admin.security.mapping'] && !acc.perms['admin.security.mapping'].includes('approve')) acc.perms['admin.security.mapping'].push('approve');
+
+  /* Maker-checker requests (FRD 11: privileged grants and role permission changes need an independent approver). */
+  const pendingChanges = [];
+  /* Password reset links (LOG-02, LOG-08): single use, expire after the Entity Rule lifetime. */
+  const resetTokens = [];
+
+  window.SEED = { TODAY, pendingChanges, resetTokens, companies, branches, clinics, employees, accounts, departments, warehouses, modules, ACTIONS: A, ACTION_KEYS: ALL, roles, languages, profileServices: services, classifications, users, assignments, associations, rules, ruleVersions, audit, loginEvents, resetTrail, reports, support: { phone: '+965 2222 1999', email: 'it.helpdesk@tibbihealth.example', hours: 'Sunday to Thursday, 7:00 to 19:00. Out of hours: extension 1999.' } };
 })();

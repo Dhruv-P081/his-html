@@ -4,90 +4,192 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Warehouses · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=23fe09aeec">
-<script src="assets/icons.js?v=23fe09aeec"></script><script src="assets/data.js?v=23fe09aeec"></script><script src="assets/data-core.js?v=23fe09aeec"></script><script src="assets/data-settings.js?v=23fe09aeec"></script><script src="assets/i18n-ar.js?v=23fe09aeec"></script><script src="assets/i18n.js?v=23fe09aeec"></script><script src="assets/ui.js?v=23fe09aeec"></script>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
 </head>
 <body>
 <script>
-const { db, save, $, $$, icon, esc, page, can, table, drawer, field, showErrors, badge, L, toast, audit, me, nowStamp, uid, CODE_RE, normCode, historyDrawer, statusToggle, lastUpdated, codeName, fmtDate } = UI;
+const { db, save, $, $$, icon, esc, page, can, table, drawer, field, showErrors, badge, L, toast, audit, me, nowStamp, uid, CODE_RE, normCode, historyDrawer, codeName, fmtWhen } = UI;
 const OPT = 'admin.masters.wh';
-const canAdd = can(OPT, 'add'), canEdit = can(OPT, 'edit');
+const SC = { view: UI.scopeFor(OPT, 'view'), add: UI.scopeFor(OPT, 'add'), edit: UI.scopeFor(OPT, 'edit') };
+const canAdd = can(OPT, 'add') && (SC.add.all || SC.add.branches.size > 0);
+const canEditW = w => can(OPT, 'edit') && SC.edit.branch(w.branchId);
 const TYPES = ['Main Store', 'Pharmacy Store', 'Sub Store', 'General'];
 const CATS = ['Medical and general', 'Medicines', 'Consumables', 'Reagents', 'General'];
 if (page({ active: 'warehouses.html', opt: OPT, title: 'Warehouse Master', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Warehouses']],
   subtitle: 'A warehouse sets an access scope only. Stock processing rules live in Material Management.',
-  actions: canAdd ? `<button class="btn primary" id="new">${icon('plus')} New warehouse</button>` : '', body: '<div id="list"></div>' })) {
-  const deptsUsing = w => { const a = db.assignments.filter(x => x.warehouseId === w.id && x.status === 'Active'); return Array.from(new Set(a.map(x => x.deptId))); };
+  actions: canAdd ? `<button class="btn primary" id="new">${icon('plus')} New warehouse</button>` : '',
+  body: `<style>
+    .preview-tbl td, .preview-tbl th { font-size: 12.5px; }
+    .stamp-line { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  </style>
+  <div class="row" style="margin-bottom:12px"><span class="tag" title="Organizational scope of your permissions (ADM-07, ADM-08)">${icon('shield-check')} ${esc(SC.view.label)}</span><span class="grow"></span><span class="req-ref">WH-01 to WH-04</span></div><div id="list"></div>` })) {
+  /* ---- Shared page helpers: scope, concurrency, saving state, status changes ---- */
+  const clone = o => JSON.parse(JSON.stringify(o || {}));
+  const s = v => (v == null ? '' : String(v));
+  const upd = r => `<span class="small muted">${esc(r.updatedBy || '')}<br>${esc(UI.fmtWhen(r.updatedAt))}</span>`;
+  const outOfScope = () => toast('This record is outside your organizational scope. Nothing was changed.', 'err');
+  function staleBlock(list, id, v0) {
+    const m = UI.staleCheck(list, id, v0);
+    if (m) { UI.confirm({ title: 'This record has changed', body: esc(m), tone: 'warn', icon: 'triangle-alert', confirm: 'OK' }); return true; }
+    return false;
+  }
+  /* OPS-01: the save button is disabled while saving, so a retry can never create a duplicate. */
+  function busySave(btn, fn) {
+    if (!btn || btn.dataset.busy) return;
+    const t = btn.innerHTML; btn.dataset.busy = '1'; btn.disabled = true; btn.innerHTML = 'Saving…';
+    setTimeout(() => { try { fn(); } finally { if (document.body.contains(btn)) { delete btn.dataset.busy; btn.innerHTML = t; btn.disabled = false; btn.dispatchEvent(new Event('regate', { bubbles: true })); } } }, 250);
+  }
+  /* Buttons stay disabled until the required fields have values. */
+  function gate(el, btn, test) { const run = () => { if (!btn.dataset.busy) btn.disabled = !test(); }; el.addEventListener('input', run); el.addEventListener('change', run); el.addEventListener('regate', run); run(); return run; }
+  /* Activate or deactivate with guard, scope, concurrency, last-admin and failure handling (ADM-05, ADM-06, ADM-11, OPS-01). */
+  function setStatus(o) {
+    const r0 = db[o.list].find(x => x.id === o.id); if (!r0) return;
+    if (!UI.guard(OPT, o.action || 'edit', o.label)) return;
+    if (!o.inScope()) { outOfScope(); return; }
+    const v0 = r0.version, deact = r0.status === 'Active';
+    const keeps = () => !deact || UI.keepsAdmin(d => { d[o.list].find(x => x.id === o.id).status = 'Inactive'; });
+    const blocked = () => { UI.confirm({ title: 'Deactivation blocked', body: esc(UI.LAST_ADMIN_MSG), tone: 'warn', icon: 'shield-alert', confirm: 'OK' }); audit('Deactivation blocked', o.entity, { id: o.id, label: o.label }, [], { outcome: 'Denied', reason: UI.LAST_ADMIN_MSG }); };
+    if (!keeps()) { blocked(); return; }
+    UI.confirm({ title: (deact ? 'Deactivate ' : 'Activate ') + o.label + '?', wide: !!o.extra,
+      body: deact ? 'The record stays in history but cannot be used for new assignments. Existing contexts that depend on it stop authorizing on the next request.' : 'The record becomes available for new selections. Children that were disabled on their own stay disabled (ADM-06).',
+      impact: deact ? o.impact : null, extra: deact ? (o.extra || '') : '', reason: true, tone: deact ? 'danger' : 'primary', confirm: deact ? 'Deactivate' : 'Activate',
+      onConfirm: reason => apply(reason) });
+    function apply(reason) {
+      if (!UI.guard(OPT, o.action || 'edit', o.label)) return;
+      if (!o.inScope()) { outOfScope(); return; }
+      if (staleBlock(o.list, o.id, v0)) return;
+      if (!keeps()) { blocked(); return; }
+      if (UI.simulatedFailure()) { UI.failure('The status change was not saved.', () => apply(reason)); return; }
+      const rec = db[o.list].find(x => x.id === o.id); const before = rec.status;
+      rec.status = deact ? 'Inactive' : 'Active';
+      if (deact) { rec.deactivationReason = reason; rec.deactivatedAt = nowStamp(); } else { delete rec.deactivationReason; delete rec.deactivatedAt; }
+      UI.stampEdit(rec); save();
+      audit((deact ? 'Deactivated ' : 'Reactivated ') + o.entity.toLowerCase(), o.entity, { id: rec.id, label: o.label }, [['Status', before, rec.status]], { reason });
+      toast(`${o.label} ${deact ? 'deactivated' : 'activated'} (version ${rec.version})`);
+      o.done && o.done();
+    }
+  }
+  /* Assignment timing for impact lists (DEP-03, WH-03). */
+  function asgWhen(a) {
+    const t = UI.today();
+    if (a.from > t) return ['future', 'Future', 'b-info'];
+    if (a.to && a.to < t) return ['ended', 'Ended', 'b-neutral'];
+    return UI.assignmentUsable(a).ok ? ['current', 'Current', 'b-ok'] : ['current', 'Current, not usable', 'b-warn'];
+  }
+  function asgTable(list, empty) {
+    return `<div class="card" style="margin-top:12px;max-height:260px;overflow:auto"><table class="tbl preview-tbl"><thead><tr><th>User</th><th>Role</th><th>Context</th><th>Dates</th><th>Timing</th></tr></thead><tbody>${list.map(a => { const w = asgWhen(a); return `<tr><td><b>${esc(L.uName(a.userId))}</b></td><td>${esc(L.rName(a.roleId))}</td><td class="small">${esc(UI.tupleText(a, true))}</td><td class="small">${esc(UI.fmtDate(a.from))} to ${a.to ? esc(UI.fmtDate(a.to)) : 'open-ended'}</td><td><span class="badge ${w[2]}">${w[1]}</span></td></tr>`; }).join('') || `<tr><td colspan="5" class="muted">${esc(empty)}</td></tr>`}</tbody></table></div>`;
+  }
+
+  const visCos = () => db.companies.filter(c => SC.view.company(c.id));
+  const visBrs = co => db.branches.filter(b => SC.view.branch(b.id) && (!co || b.companyId === co));
+  const liveAsg = w => db.assignments.filter(a => a.warehouseId === w.id && a.status === 'Active' && asgWhen(a)[0] !== 'ended');
+  const deptsUsing = w => Array.from(new Set(liveAsg(w).map(x => x.deptId)));
   const tbl = table($('#list'), {
-    searchPlaceholder: 'Search code or name', search: w => w.code + ' ' + w.name + ' ' + w.location,
+    searchPlaceholder: 'Search code or name', search: w => w.code + ' ' + w.name + ' ' + (w.location || ''),
     filters: [
-      { label: 'Company', options: db.companies.map(c => [c.id, c.code + ' · ' + c.name]), test: (w, v) => w.companyId === v },
-      { label: 'Branch', options: db.branches.map(b => [b.id, b.name]), test: (w, v) => w.branchId === v },
+      { label: 'Company', options: visCos().map(c => [c.id, c.code + ' · ' + c.name]), test: (w, v) => w.companyId === v },
+      { label: 'Branch', options: visBrs().map(b => [b.id, b.name]), test: (w, v) => w.branchId === v },
       { label: 'Type', options: TYPES.map(t => [t, t]), test: (w, v) => w.type === v },
       { label: 'Status', options: [['Active', 'Active'], ['Inactive', 'Inactive']], test: (w, v) => w.status === v }],
-    rows: () => db.warehouses,
+    rows: () => db.warehouses.filter(w => SC.view.branch(w.branchId)),
     columns: [
       { label: 'Warehouse', render: w => codeName(w.code, w.name), sort: w => w.code },
-      { label: 'Branch', render: w => `${esc(L.bName(w.branchId))}<br><span class="small muted">${esc(L.company(w.companyId).code)}</span>`, sort: w => L.bName(w.branchId) },
+      { label: 'Branch', render: w => `${esc(L.bName(w.branchId))}${L.branch(w.branchId) && L.branch(w.branchId).status !== 'Active' ? ' ' + badge('Inactive', 'Branch inactive') : ''}<br><span class="small muted">${esc(L.company(w.companyId).code)}</span>`, sort: w => L.bName(w.branchId) },
       { label: 'Type · category', render: w => `<span class="tag">${esc(w.type)}</span><br><span class="small muted">${esc(w.category)}</span>`, sort: w => w.type },
       { label: 'Location', render: w => esc(w.location || '—') },
       { label: 'Custodian', render: w => w.custodianUserId ? esc(L.uName(w.custodianUserId)) : '<span class="muted">—</span>' },
       { label: 'Used by', render: w => { const d = deptsUsing(w); return d.length ? `${d.length} dept.` : '<span class="muted">—</span>'; } },
       { label: 'Status', render: w => badge(w.status), sort: w => w.status },
-      { label: 'Last updated', render: lastUpdated, sort: w => w.updatedAt },
+      { label: 'Last updated', render: upd, sort: w => w.updatedAt },
     ],
     onRow: w => openWh(w),
   });
+  const fCoSel = $('#list [data-f="0"]'), fBrSel = $('#list [data-f="1"]');
+  fCoSel.addEventListener('change', () => { fBrSel.innerHTML = `<option value="">Branch: All</option>` + visBrs(fCoSel.value).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join(''); tbl.state.filters[1] = ''; tbl.redraw(); });
+
   function openWh(w) {
     const asg = db.assignments.filter(a => a.warehouseId === w.id);
     drawer({ title: w.name, sub: `Warehouse · <span class="mono">${esc(w.code)}</span> · ${esc(L.bName(w.branchId))} · version ${w.version}`, wide: true,
-      body: `<div class="row" style="margin-bottom:14px">${badge(w.status)}<span class="tag">${esc(w.type)}</span>${w.deactivationReason ? `<span class="small muted">Deactivated ${fmtDate(w.deactivatedAt)}: ${esc(w.deactivationReason)}</span>` : ''}</div>
-      <div class="grid g2"><div class="card card-pad"><dl class="kv"><dt>Company</dt><dd>${esc(L.cName(w.companyId))}</dd><dt>Branch</dt><dd>${esc(L.bName(w.branchId))}</dd><dt>Category</dt><dd>${esc(w.category)}</dd><dt>Location</dt><dd>${esc(w.location || '—')}</dd><dt>Custodian</dt><dd>${w.custodianUserId ? esc(L.uName(w.custodianUserId)) + '<div class="small muted">Custodian does not grant access.</div>' : '—'}</dd><dt>Flags</dt><dd>A: ${w.flags.a ? 'Yes' : 'No'} · B: ${w.flags.b ? 'Yes' : 'No'} · C: ${esc(w.flags.c || '—')}</dd></dl></div>
-      <div class="card"><div class="card-head"><h3>Access assignments</h3><span class="req-ref">WH-02</span></div><table class="tbl"><tbody>${asg.map(a => `<tr><td><b>${esc(L.uName(a.userId))}</b><div class="small muted">${esc(L.dName(a.deptId))} · ${esc(L.rName(a.roleId))}</div></td><td>${(s => badge(s.ok ? 'Active' : 'Inactive', s.why))(UI.assignmentUsable(a))}</td></tr>`).join('') || '<tr><td class="muted">No assignments use this warehouse.</td></tr>'}</tbody></table></div></div>`,
-      foot: `<button class="btn ghost" id="hist">${icon('history')} History</button><span class="grow"></span>${canEdit ? `<button class="btn ${w.status === 'Active' ? 'danger' : ''}" id="tog">${w.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button><button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : ''}`,
+      body: `<div class="row" style="margin-bottom:14px">${badge(w.status)}<span class="tag">${esc(w.type)}</span>${w.deactivationReason ? `<span class="small muted">Deactivated ${esc(fmtWhen(w.deactivatedAt))}: ${esc(w.deactivationReason)}</span>` : ''}</div>
+      <div class="grid g2"><div class="card card-pad"><dl class="kv"><dt>Company</dt><dd>${esc(L.cName(w.companyId))}</dd><dt>Branch</dt><dd>${esc(L.bName(w.branchId))}${L.branch(w.branchId).status !== 'Active' ? ' ' + badge('Inactive') : ''}</dd><dt>Category</dt><dd>${esc(w.category || '—')}</dd><dt>Location</dt><dd>${esc(w.location || '—')}</dd><dt>Custodian</dt><dd>${w.custodianUserId ? esc(L.uName(w.custodianUserId)) + '<div class="small muted">Custodian does not grant access.</div>' : '—'}</dd><dt>Flags</dt><dd>A: ${w.flags.a ? 'Yes' : 'No'} · B: ${w.flags.b ? 'Yes' : 'No'} · C: ${esc(w.flags.c || '—')}</dd><dt>Description</dt><dd>${esc(w.description || '—')}</dd></dl>
+        <div class="small muted" style="margin-top:10px">Activation grants no stock permissions. Stock actions come from role permissions in a valid assignment (WH-04).</div></div>
+      <div class="card"><div class="card-head"><h3>Access assignments</h3><span class="req-ref">WH-02</span></div><table class="tbl"><tbody>${asg.map(a => { const t = a.status === 'Active' ? asgWhen(a) : ['x', a.status, 'b-neutral']; return `<tr><td><b>${esc(L.uName(a.userId))}</b><div class="small muted">${esc(L.dName(a.deptId))} · ${esc(L.rName(a.roleId))}</div></td><td><span class="badge ${t[2]}">${esc(t[1])}</span></td></tr>`; }).join('') || '<tr><td class="muted">No assignments use this warehouse.</td></tr>'}</tbody></table></div></div>
+      <div class="small muted stamp-line">${UI.createdLine(w)}</div>`,
+      foot: `<button class="btn ghost" id="hist">${icon('history')} History</button><span class="grow"></span>${canEditW(w) ? `<button class="btn ${w.status === 'Active' ? 'danger' : ''}" id="tog">${w.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button><button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : ''}`,
       onMount: (el, close) => {
         $('#hist', el).addEventListener('click', () => historyDrawer(w.id, w.code + ' ' + w.name));
-        const ed = $('#ed', el); if (ed) ed.addEventListener('click', () => { close(); edit(w); });
-        const tg = $('#tog', el); if (tg) tg.addEventListener('click', () => { close(); const act = asg.filter(a => UI.assignmentUsable(a).ok);
-          statusToggle({ record: w, entity: 'Warehouse', label: w.code + ' ' + w.name, impact: [`${act.length} access assignments lose warehouse actions: ${esc(act.map(a => L.uName(a.userId)).join(', ') || 'none')}`, 'Non-stock functions in those departments are not affected', 'History is kept'], done: tbl.redraw }); });
+        const ed = $('#ed', el); if (ed) ed.addEventListener('click', () => { close(); edit(L.wh(w.id)); });
+        const tg = $('#tog', el); if (tg) tg.addEventListener('click', () => { close();
+          if (w.status !== 'Active' && (L.branch(w.branchId).status !== 'Active' || L.company(w.companyId).status !== 'Active')) { UI.confirm({ title: 'Branch or company is inactive', body: 'Activate the parent branch and company first (ADM-06).', tone: 'warn', confirm: 'OK' }); return; }
+          const live = liveAsg(w); const cur = live.filter(a => asgWhen(a)[0] === 'current'), fut = live.filter(a => asgWhen(a)[0] === 'future');
+          setStatus({ list: 'warehouses', id: w.id, entity: 'Warehouse', label: w.code + ' ' + w.name, action: 'edit', inScope: () => UI.scopeFor(OPT, 'edit').branch(w.branchId), done: tbl.redraw,
+            impact: [`${cur.length} current assignment${cur.length === 1 ? '' : 's'} lose warehouse actions on the next request`, `${fut.length} future assignment${fut.length === 1 ? '' : 's'} will start without this warehouse being usable`, 'Non-stock functions in those departments are not affected', 'History is kept'],
+            extra: asgTable(live, 'No active assignments use this warehouse.') });
+        });
       } });
   }
   function edit(w) {
     const isNew = !w; const referenced = w && db.assignments.some(a => a.warehouseId === w.id);
+    const v0 = w ? w.version : 0;
+    const scA = UI.scopeFor(OPT, isNew ? 'add' : 'edit');
+    /* Edits keep the current company and branch selectable even when they are inactive. */
+    const cos = db.companies.filter(c => (c.status === 'Active' && scA.company(c.id)) || (w && c.id === w.companyId));
+    const defCo = w ? w.companyId : (cos.some(c => c.id === UI.session().ctx.companyId) ? UI.session().ctx.companyId : (cos[0] || {}).id);
+    const custs = db.users.filter(u => u.status === 'Active' || (w && u.id === w.custodianUserId));
     drawer({ title: isNew ? 'New warehouse' : 'Edit warehouse', sub: isNew ? 'Fields marked * are required.' : `<span class="mono">${esc(w.code)}</span> · version ${w.version}`, wide: true,
       body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="form-grid">
-        ${field({ id: 'fCo', label: 'Company', type: 'select', req: true, value: w ? w.companyId : UI.session().ctx.companyId, options: db.companies.filter(c => c.status === 'Active').map(c => [c.id, c.code + ' · ' + c.name]), disabled: referenced })}
+        ${field({ id: 'fCo', label: 'Company', type: 'select', req: true, value: defCo, options: cos.map(c => [c.id, c.code + ' · ' + c.name + (c.status !== 'Active' ? ' (inactive)' : '')]), disabled: referenced })}
         <div class="field" id="brWrap"></div>
-        ${field({ id: 'fCode', label: 'Warehouse code', req: true, value: w ? w.code : '', max: 30, readonly: referenced, hint: 'Unique within the branch.' })}
+        ${field({ id: 'fCode', label: 'Warehouse code', req: true, value: w ? w.code : '', max: 30, readonly: referenced, hint: referenced ? 'Code cannot change once referenced.' : 'Unique within the branch.' })}
         ${field({ id: 'fName', label: 'Warehouse name', req: true, value: w ? w.name : '', max: 150 })}
         ${field({ id: 'fType', label: 'Warehouse type', type: 'select', req: true, value: w ? w.type : '', options: TYPES.map(t => [t, t]) })}
         ${field({ id: 'fCat', label: 'Warehouse category', type: 'select', value: w ? w.category : '', options: CATS.map(t => [t, t]), hint: 'Pending: is this the same as type?' })}
         ${field({ id: 'fLoc', label: 'Location', value: w ? w.location : '', max: 150 })}
-        <div class="field"><label for="fCust">Custodian</label><select class="input" id="fCust"><option value="">None</option>${db.users.filter(u => u.status === 'Active').map(u => `<option value="${u.id}" ${w && w.custodianUserId === u.id ? 'selected' : ''}>${esc(u.displayName)}</option>`).join('')}</select><div class="hint">Custodian selection does not grant access.</div></div>
+        <div class="field"><label for="fCust">Custodian</label><select class="input" id="fCust"><option value="">None</option>${custs.map(u => `<option value="${u.id}" ${w && w.custodianUserId === u.id ? 'selected' : ''} ${u.status !== 'Active' ? 'disabled' : ''}>${esc(u.displayName)}${u.status !== 'Active' ? ' (inactive)' : ''}</option>`).join('')}</select><div class="hint">Custodian selection does not grant access.</div><div class="err hidden" data-err="fCust"></div></div>
         <label class="check"><input type="checkbox" id="fA" ${w && w.flags.a ? 'checked' : ''}> Flag A</label><label class="check"><input type="checkbox" id="fB" ${w && w.flags.b ? 'checked' : ''}> Flag B</label>
         ${field({ id: 'fC', label: 'Flag C', value: w ? w.flags.c : '', max: 100 })}
-        ${field({ id: 'fDesc', label: 'Description', type: 'textarea', value: w ? w.description : '', full: true })}</div>`,
+        ${field({ id: 'fDesc', label: 'Description', type: 'textarea', value: w ? w.description : '', full: true, max: 500 })}</div>`,
       foot: `<span class="grow req-ref">WH-01 · WH-03</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv">${isNew ? 'Create warehouse' : 'Save changes'}</button>`,
+      onClose: () => UI.clearDirty(),
       onMount: (el, close) => {
         const co = $('#fCo', el);
-        const drawBr = () => { $('#brWrap', el).innerHTML = `<label for="fBr">Branch<span class="req">*</span></label><select class="input" id="fBr" ${referenced ? 'disabled' : ''}><option value="">Select</option>${db.branches.filter(b => b.companyId === co.value && b.status === 'Active').map(b => `<option value="${b.id}" ${w && w.branchId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>${referenced ? '<div class="hint">A referenced warehouse cannot move branch.</div>' : ''}<div class="err hidden" data-err="fBr"></div>`; };
+        const brId = () => ($('#fBr', el) || {}).value || '';
+        const drawBr = () => { const brs = db.branches.filter(b => b.companyId === co.value && ((b.status === 'Active' && scA.branch(b.id)) || (w && b.id === w.branchId)));
+          $('#brWrap', el).innerHTML = `<label for="fBr">Branch<span class="req">*</span></label><select class="input" id="fBr" ${referenced ? 'disabled' : ''}><option value="">Select</option>${brs.map(b => `<option value="${b.id}" ${(w ? w.branchId === b.id : brs.length === 1) ? 'selected' : ''}>${esc(b.name)}${b.status !== 'Active' ? ' (inactive)' : ''}</option>`).join('')}</select><div class="hint">${referenced ? 'A referenced warehouse cannot move branch.' : 'Only active branches in your scope are listed.'}</div><div class="err hidden" data-err="fBr"></div>`; };
         co.addEventListener('change', drawBr); drawBr();
-        $('#sv', el).addEventListener('click', () => {
-          const errs = {}; const brId = $('#fBr', el).value; const code = normCode($('#fCode', el).value);
-          if (!brId) errs.fBr = 'Select the branch.';
+        const sv = $('#sv', el);
+        gate(el, sv, () => co.value && brId() && $('#fCode', el).value.trim() && $('#fName', el).value.trim() && $('#fType', el).value);
+        sv.addEventListener('click', () => busySave(sv, commit));
+        function commit() {
+          if (!UI.guard(OPT, isNew ? 'add' : 'edit', 'warehouse')) return;
+          const b = brId(); const scN = UI.scopeFor(OPT, isNew ? 'add' : 'edit');
+          if (b && (!scN.branch(b) || (w && !scN.branch(w.branchId)))) { outOfScope(); return; }
+          const errs = {}; const code = normCode($('#fCode', el).value);
+          if (!b) errs.fBr = 'Select the branch.';
+          else if (L.branch(b).companyId !== co.value) errs.fBr = 'The branch must belong to the selected company.';
+          else if (referenced && b !== w.branchId) errs.fBr = 'A referenced warehouse cannot move branch.';
+          else if ((isNew || b !== w.branchId) && L.branch(b).status !== 'Active') errs.fBr = 'Choose an active branch.';
           if (!code) errs.fCode = 'Warehouse code is required.'; else if (!CODE_RE.test(code)) errs.fCode = 'Use up to 30 letters, digits, hyphens or underscores.';
-          else if (db.warehouses.some(x => x.id !== (w && w.id) && x.branchId === brId && normCode(x.code) === code)) errs.fCode = `Code ${code} already exists in this branch.`;
+          else if (db.warehouses.some(x => x.id !== (w && w.id) && x.branchId === b && normCode(x.code) === code)) errs.fCode = `Code ${code} already exists in this branch.`;
           if (!$('#fName', el).value.trim()) errs.fName = 'Warehouse name is required.';
-          if (!$('#fType', el).value) errs.fType = 'Select the warehouse type.';
+          if (!TYPES.includes($('#fType', el).value)) errs.fType = 'Select the warehouse type.';
+          const cu = $('#fCust', el).value; if (cu && (L.user(cu) || {}).status !== 'Active' && !(w && w.custodianUserId === cu)) errs.fCust = 'Choose an active user.';
           if (!showErrors(el, errs)) return;
-          const rec = w || { id: uid('wh'), version: 0, status: 'Active' };
-          const before = Object.assign({}, rec);
-          Object.assign(rec, { companyId: co.value, branchId: brId, code, name: $('#fName', el).value.trim(), type: $('#fType', el).value, category: $('#fCat', el).value, location: $('#fLoc', el).value.trim(), custodianUserId: $('#fCust', el).value || null,
-            flags: { a: $('#fA', el).checked, b: $('#fB', el).checked, c: $('#fC', el).value.trim() }, description: $('#fDesc', el).value.trim(), updatedBy: me().displayName, updatedAt: nowStamp(), version: (rec.version || 0) + 1 });
-          if (isNew) db.warehouses.push(rec);
-          save(); audit(isNew ? 'Warehouse created' : 'Warehouse edited', 'Warehouse', { id: rec.id, label: rec.code + ' - ' + rec.name }, ['name', 'type', 'category', 'location'].filter(k => before[k] !== rec[k]).map(k => [k, before[k] || '', rec[k]]));
-          close(); toast(`Warehouse ${rec.code} ${isNew ? 'created' : 'saved'}`); tbl.redraw();
-        });
+          if (!isNew && staleBlock('warehouses', w.id, v0)) return;
+          if (UI.simulatedFailure()) { UI.failure('The warehouse was not saved.', commit); return; }
+          const rec = isNew ? UI.stampNew({ id: uid('wh'), status: 'Active', flags: {} }) : L.wh(w.id);
+          const before = clone(rec);
+          Object.assign(rec, { companyId: co.value, branchId: b, code, name: $('#fName', el).value.trim(), type: $('#fType', el).value, category: $('#fCat', el).value, location: $('#fLoc', el).value.trim(), custodianUserId: cu || null,
+            flags: { a: $('#fA', el).checked, b: $('#fB', el).checked, c: $('#fC', el).value.trim() }, description: $('#fDesc', el).value.trim() });
+          if (isNew) db.warehouses.push(rec); else UI.stampEdit(rec);
+          const ch = [];
+          [['companyId', 'Company', id => (L.company(id) || {}).code], ['branchId', 'Branch', id => (L.branch(id) || {}).code], ['code', 'Code'], ['name', 'Name'], ['type', 'Type'], ['category', 'Category'], ['location', 'Location'], ['custodianUserId', 'Custodian', id => L.uName(id)], ['description', 'Description']].forEach(([k, l, f]) => { if (s(before[k]) !== s(rec[k])) ch.push([l, f && before[k] ? s(f(before[k])) : s(before[k]), f && rec[k] ? s(f(rec[k])) : s(rec[k])]); });
+          ['a', 'b', 'c'].forEach(k => { if (s((before.flags || {})[k]) !== s(rec.flags[k])) ch.push(['Flag ' + k.toUpperCase(), s((before.flags || {})[k]), s(rec.flags[k])]); });
+          if (isNew) ch.unshift(['Status', '', rec.status]);
+          save(); audit(isNew ? 'Warehouse created' : 'Warehouse edited', 'Warehouse', { id: rec.id, label: rec.code + ' - ' + rec.name }, ch);
+          UI.clearDirty(); close(); toast(`Warehouse ${rec.code} ${isNew ? 'created' : 'saved'} (version ${rec.version})`); tbl.redraw();
+        }
       } });
   }
   const nb = $('#new'); if (nb) nb.addEventListener('click', () => edit(null));

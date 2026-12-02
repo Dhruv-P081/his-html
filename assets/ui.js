@@ -6,9 +6,9 @@
   const ROOT = ((document.currentScript && document.currentScript.src) || '').replace(/assets\/ui\.js(\?.*)?$/, '');
   const R = (p) => ROOT + p;
   const relPath = () => location.href.split('#')[0].split('?')[0].replace(ROOT, '');
-  const STORE_KEY = 'orbit.proto.db.v2';
-  const SESSION_KEY = 'orbit.proto.session.v1';
-  const PREF_KEY = 'orbit.proto.prefs.v1';
+  const STORE_KEY = 'orbit.frd13.db.v1';
+  const SESSION_KEY = 'orbit.frd13.session.v1';
+  const PREF_KEY = 'orbit.frd13.prefs.v1';
 
   /* ---------- Data store ---------- */
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -27,12 +27,7 @@
           if (i < 0) { saved.roles.push(clone(sr)); added = true; }
           else if (JSON.stringify(saved.roles[i].perms) !== JSON.stringify(sr.perms)) { saved.roles[i].perms = clone(sr.perms); added = true; }
         });
-        // Screens added after the data was saved: give seed roles their default rights on them.
-        const known = new Set(); saved.roles.forEach(r => Object.keys(r.perms || {}).forEach(k => known.add(k)));
-        (window.SEED.roles || []).forEach(sr => {
-          const r = saved.roles.find(x => x.id === sr.id); if (!r) return;
-          Object.entries(sr.perms || {}).forEach(([opt, acts]) => { if (!known.has(opt) && !(opt in (r.perms || {}))) { r.perms = r.perms || {}; r.perms[opt] = acts.slice(); added = true; } });
-        });
+        // New catalogue screens are never granted automatically (ROL): only protected roles follow the code above.
         // App Settings changed shape: take the new seed but keep the saved appearance.
         if (window.SEED.appSettings && (saved.appSettings || {}).schema !== window.SEED.appSettings.schema) {
           const theme = (saved.appSettings || {}).theme;
@@ -54,6 +49,7 @@
     return db;
   }
   const db = loadDb();
+  setTimeout(() => { try { applyAutoExpiry(); } catch (e) { /* ignore */ } }, 0);
   function save() { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
 
   /* ---------- Branding: colours, corners, logo (Administration > App Settings) ---------- */
@@ -105,13 +101,30 @@
   const fmtLocal = (v) => v ? fmtDate(v.replace('T', ' ')) : 'further notice';
   function resetDb() { localStorage.removeItem(STORE_KEY); localStorage.removeItem(SESSION_KEY); location.href = R('login.html'); }
   const by = (list, id) => (db[list] || []).find(x => x.id === id);
-  const nowStamp = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  /* ADM-10: "now" and "today" are taken in the branch timezone of the active context, so validity dates,
+   * overlaps and event times follow the branch, not the browser. */
+  const nowStamp = () => {
+    let tz = 'Asia/Kuwait'; try { tz = ctxTimezone(); } catch (e) { /* data not ready yet */ }
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+      const g = t => (parts.find(x => x.type === t) || {}).value;
+      return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;
+    } catch (e) { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+  };
   const today = () => nowStamp().slice(0, 10);
   const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 8);
 
   /* ---------- Prefs (theme, favourites, recents) ---------- */
-  const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch (e) { return {}; } })();
-  function savePrefs() { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); }
+  /* Theme and language belong to the browser; favourites, recents and notification state belong to the signed-in user. */
+  const allPrefs = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch (e) { return {}; } })();
+  const prefUser = (() => { try { const x = JSON.parse(localStorage.getItem(SESSION_KEY)); return x && x.userId; } catch (e) { return null; } })();
+  allPrefs.byUser = allPrefs.byUser || {};
+  const userPrefs = prefUser ? (allPrefs.byUser[prefUser] = allPrefs.byUser[prefUser] || {}) : {};
+  const prefs = new Proxy(allPrefs, {
+    get: (t, k) => (k === 'theme' ? t.theme : userPrefs[k]),
+    set: (t, k, v) => { if (k === 'theme') t.theme = v; else userPrefs[k] = v; return true; },
+  });
+  function savePrefs() { localStorage.setItem(PREF_KEY, JSON.stringify(allPrefs)); }
   document.documentElement.setAttribute('data-theme', prefs.theme || 'light');
   applyBrand();
   new MutationObserver(() => applyBrand()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -129,6 +142,14 @@
   function $$(sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
   function initials(name) { return String(name || '?').replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase(); }
   function param(name) { return new URLSearchParams(location.search).get(name); }
+  /* ADM-10: event times are recorded in the branch timezone of the active context and shown with its zone. */
+  const TZ_ABBR = { 'Asia/Kuwait': 'AST', 'Asia/Riyadh': 'AST', 'Asia/Dubai': 'GST', 'Asia/Bahrain': 'AST', 'Asia/Qatar': 'AST', 'Asia/Muscat': 'GST' };
+  function ctxTimezone() {
+    try { const x = JSON.parse(localStorage.getItem(SESSION_KEY)); const b = x && x.ctx && (db.branches || []).find(y => y.id === x.ctx.branchId); return (b && b.timezone) || 'Asia/Kuwait'; } catch (e) { return 'Asia/Kuwait'; }
+  }
+  const tzLabel = (tz) => { tz = tz || ctxTimezone(); return (TZ_ABBR[tz] || tz) + ' (' + tz + ')'; };
+  /* fmtWhen: a timestamp with its timezone abbreviation, for history, audit and reports. */
+  function fmtWhen(s, tz) { if (!s) return ''; const f = fmtDate(s); return s.length > 10 ? f + ' ' + (TZ_ABBR[tz || ctxTimezone()] || '') : f; }
   function fmtDate(s) {
     if (!s) return '';
     const d = new Date(s.length <= 10 ? s + 'T00:00:00' : s.replace(' ', 'T'));
@@ -181,10 +202,46 @@
     day = day || today();
     return a.status === 'Active' && a.from <= day && (!a.to || a.to >= day);
   }
+  /* USR-11..USR-14: effective access end = earliest of Active To, account expiry and the HR separation cutoff.
+   * HR separation ends access at the end of the last working day (next local midnight) unless HR gave an
+   * explicit earlier separation time. Checked on every request, not only at sign-in. */
+  function userUsable(u, day) {
+    day = day || today();
+    if (!u) return { ok: false, why: 'Unknown user' };
+    if (u.blocked) return { ok: false, why: 'Blocked' };
+    if (u.status !== 'Active') return { ok: false, why: u.status === 'Pending activation' ? 'Pending activation' : 'Inactive' };
+    if (u.activeFrom && u.activeFrom > day) return { ok: false, why: 'Starts ' + fmtDate(u.activeFrom) };
+    const emp = u.type === 'Employee' && u.empId ? L.emp(u.empId) : null;
+    const hrCut = emp && !u.hrExempt ? (emp.separationAt ? emp.separationAt.slice(0, 10) : emp.lastWorkingDate) : null;
+    const ends = [[u.activeTo, 'Active To'], [u.expiry, 'Account expiry'], [hrCut, 'HR separation']].filter(x => x[0]);
+    ends.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    const first = ends[0];
+    if (first) {
+      // separationAt is an exact time; other dates end at the end of that day.
+      const sep = emp && emp.separationAt && first[1] === 'HR separation';
+      if (sep ? emp.separationAt <= nowStamp() : first[0] < day) return { ok: false, why: first[1] + ' ' + fmtDate(first[0]), cutoff: first[0], source: first[1] };
+    }
+    return { ok: true, why: 'Active', cutoff: first ? first[0] : null, source: first ? first[1] : null };
+  }
+  /* First time a user is found past their cutoff, record it once (actor System) and mark the account inactive. */
+  function applyAutoExpiry() {
+    let changed = false;
+    (db.users || []).forEach(u => {
+      if (u.status !== 'Active' || u.blocked) return;
+      const v = userUsable(u);
+      if (v.ok || !v.source) return;
+      u.status = 'Inactive'; u.inactiveReason = v.source === 'HR separation' ? 'Deactivated by HR separation' : 'Account expired';
+      u.sessionsRevokedAt = Date.now(); u.updatedBy = 'System'; u.updatedAt = nowStamp(); u.version = (u.version || 1) + 1;
+      db.audit.unshift({ id: 'ev_' + Date.now().toString(36) + u.id, at: nowStamp() + ':00', actor: 'System', action: v.source === 'HR separation' ? 'Deactivated by HR separation' : 'Account expired (automatic)', entity: 'User', recordId: u.id, record: u.login, scope: 'System', outcome: 'Success', reason: v.why, source: 'Scheduler', changes: [['Status', 'Active', 'Inactive']] });
+      changed = true;
+    });
+    if (changed) save();
+  }
   function assignmentUsable(a) {
     const u = L.user(a.userId), c = L.company(a.companyId), b = L.branch(a.branchId), d = L.dept(a.deptId), r = L.role(a.roleId);
     const w = a.warehouseId ? L.wh(a.warehouseId) : null, cl = a.clinicId ? L.clinic(a.clinicId) : null;
-    if (!u || u.status !== 'Active' || u.blocked) return { ok: false, why: 'User is not active' };
+    const uv = userUsable(u);
+    if (!uv.ok) return { ok: false, why: 'User: ' + uv.why };
     if (!c || c.status !== 'Active') return { ok: false, why: 'Company inactive' };
     if (!b || b.status !== 'Active') return { ok: false, why: 'Branch inactive' };
     if (!d || d.status !== 'Active') return { ok: false, why: 'Department inactive' };
@@ -234,7 +291,28 @@
 
   /* ---------- Session ---------- */
   function session() { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY)); } catch (e) { return null; } }
-  function setSession(s) { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); }
+  function setSession(s) {
+    if (s && !s.issuedAt) s.issuedAt = Date.now();
+    if (s) s.lastActive = Date.now();
+    localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  }
+  /* LOG-07/LOG-08: a session ends when it was revoked (password reset, block, "Sign out other sessions")
+   * or when it has been idle longer than the Entity Rule. Returns the reason, or null when still valid. */
+  function sessionProblem(s) {
+    const u = s && L.user(s.userId);
+    if (!u) return 'ended';
+    if (u.sessionsRevokedAt && (s.issuedAt || 0) < u.sessionsRevokedAt) return 'revoked';
+    const mins = Number(effectiveRule('idle_timeout', s.ctx && s.ctx.branchId).value) || 15;
+    if (s.lastActive && Date.now() - s.lastActive > mins * 60000) return 'idle';
+    return null;
+  }
+  function endSession(why) {
+    const s = session(), u = s && L.user(s.userId);
+    if (u) audit(why === 'idle' ? 'Session expired (idle)' : why === 'revoked' ? 'Session ended (revoked)' : 'Session ended', 'Session', { id: u.id, label: u.login }, []);
+    clearSession();
+    location.replace(R('login.html?' + (why === 'idle' ? 'idle=1' : 'ended=1')));
+  }
+  function touchSession() { try { const s = JSON.parse(localStorage.getItem(SESSION_KEY)); if (s) { s.lastActive = Date.now(); localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } } catch (e) { /* ignore */ } }
   function clearSession() { localStorage.removeItem(SESSION_KEY); }
   function me() { const s = session(); return s ? L.user(s.userId) : null; }
 
@@ -246,7 +324,7 @@
       at: nowStamp() + ':' + String(new Date().getSeconds()).padStart(2, '0'),
       actor: u ? u.displayName : 'Anonymous', action, entity, recordId: rec.id, record: rec.label,
       scope: s && s.ctx ? [(L.company(s.ctx.companyId) || {}).code, (L.branch(s.ctx.branchId) || {}).code].join(' / ') : '',
-      outcome: 'Success', reason: '', source: 'Web 10.20.4.18', changes: changes || [],
+      outcome: 'Success', reason: '', source: 'Web 10.20.4.18', changes: changes || [], tz: ctxTimezone(), correlationId: 'COR-' + Date.now().toString(36).toUpperCase(),
     }, extra || {});
     db.audit.unshift(ev); save();
     return ev;
@@ -317,7 +395,11 @@
   function moduleScreens(m) {
     return m.subs.map(sb => ({ sub: sb, opts: sb.opts.filter(o => o.page && can(o.id, 'view')) })).filter(g => g.opts.length);
   }
-  function visibleModules() { return db.modules.filter(m => moduleScreens(m).length); }
+  /* Modules with at least one permitted screen. Modules outside FRD v1.3 have no pages; they open the module overview. */
+  /* Client demo of FRD v1.3: only modules whose screens are built (frdScope not false) appear on Home, the rail and
+   * search. Other SOW modules stay in the role and access catalogue (FRD 8A) until their own FRD is delivered;
+   * to add one, build its pages and remove frdScope:false for it in data.js. */
+  function visibleModules() { return db.modules.filter(m => (m.status || 'Active') === 'Active' && m.frdScope !== false && moduleScreens(m).length); }
   function moduleOf(o) {
     if (o.module) return db.modules.find(m => m.id === o.module) || null;
     if (o.opt) { const x = optionById(o.opt); if (x) return db.modules.find(m => m.id === x.moduleId) || null; }
@@ -345,6 +427,9 @@
     const s = session();
     const here = relPath();
     if (!s) { location.replace(R('login.html?next=' + encodeURIComponent(here + location.search))); return false; }
+    const why = sessionProblem(s);
+    if (why) { endSession(why); return false; }
+    touchSession();
     if (!s.ctx) { location.replace(R('context.html')); return false; }
     const u = me();
     if (!u || u.status !== 'Active' || u.blocked) { clearSession(); location.replace(R('login.html?ended=1')); return false; }
@@ -390,7 +475,7 @@
           if (!opts.length) return '';
           return `<div class="nav-label">${esc(g.sub.name)}</div><nav class="nav">${opts.map(x => `<a href="${R(x.page)}" class="${x.page === activeKey || x.id === o.opt ? 'on' : ''}">${icon(x.icon || 'circle')}<span>${esc(x.name)}</span></a>`).join('')}</nav>`;
         }).join('')}
-        <div class="side-foot">Prototype · dummy data only${(() => { const w = ((db.appSettings || {}).channels || []).find(c => c.id === 'web'); return w ? ' · v' + esc(w.current) : ''; })()}<br><button class="link-btn" id="resetDb">Reset demo data</button></div>
+        <div class="side-foot">Prototype · FRD v1.3 · dummy data only<br><button class="link-btn" id="resetDb">Reset demo data</button></div>
       </aside>`;
     }
     const co = L.company(ctx.companyId) || {}, br = L.branch(ctx.branchId) || {};
@@ -403,11 +488,12 @@
       <div class="main">
         <header class="top">
           <button class="icon-btn menu-toggle" id="menuToggle" aria-label="Menu">${icon('menu')}</button>
-          <button class="gsearch" id="gsearch" aria-label="Search patients and screens">${icon('search')}<span class="gs-t">Search patients, MRN, Civil ID or screens</span><kbd class="kbd">⌘K</kbd></button>
+          <a class="brand-name" href="${R('home.html')}">${esc(brandName())}</a>
+          <button class="gsearch" id="gsearch" aria-label="Search screens">${icon('search')}<span class="gs-t">Search screens</span><kbd class="kbd">⌘K</kbd></button>
           <div class="grow"></div>
-          <button class="ctx-pill" id="ctxBtn" title="Switch context">
+          <button class="ctx-pill" id="ctxBtn" title="Switch context" aria-haspopup="dialog">
             <span class="avatar">${icon('building-2')}</span>
-            <span class="ctx-txt"><b>${esc(co.code)} · ${esc(br.name)}</b><span>${esc(L.dName(ctx.deptId))}${ctx.clinicId ? ' · ' + esc(L.clName(ctx.clinicId)) : ''} · ${ctx.warehouseId ? esc(L.wName(ctx.warehouseId)) : 'No warehouse'}</span></span>
+            <span class="ctx-txt"><b title="${esc(co.code)}">${esc(co.name)} · ${esc(br.name)}</b><span>${esc(L.dName(ctx.deptId))}${ctx.clinicId ? ' · ' + esc(L.clName(ctx.clinicId)) : ''} · ${ctx.warehouseId ? esc(L.wName(ctx.warehouseId)) : 'No warehouse'}</span></span>
             ${icon('chevron-down', 'mute')}
           </button>
           ${window.I18N ? I18N.switchHtml() : ''}
@@ -438,16 +524,13 @@
   }
 
   /* Global search: patients (by name, MRN, Civil ID, mobile) and permitted screens. */
-  function patientHref(p) {
-    if (can('reception.reg.patient', 'view')) return R('reception/patient.html?id=' + p.id);
-    if (can('emr.summary', 'view')) return R('emr/summary.html?pt=' + p.id);
-    return null;
-  }
+  /* FRD v1.3 scope: patient lists are outside this document, so search covers permitted screens only. */
+  function patientHref() { return null; }
   function openPalette() {
     if ($('.palette')) return;
     const el = document.createElement('div');
     el.className = 'palette'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-    el.innerHTML = `<div class="p-in">${icon('search')}<input placeholder="Search patients, MRN, Civil ID, mobile or screens" aria-label="Search"><span class="kbd">Esc</span></div><div class="p-list"></div>
+    el.innerHTML = `<div class="p-in">${icon('search')}<input placeholder="Search screens" aria-label="Search"><span class="kbd">Esc</span></div><div class="p-list"></div>
       <div class="p-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> to move</span><span><span class="kbd">Enter</span> to open</span><span class="grow"></span><span>Results are limited to your permissions</span></div>`;
     const close = overlay(el);
     const input = $('input', el), list = $('.p-list', el);
@@ -463,7 +546,7 @@
       cur = Math.min(cur, Math.max(0, items.length - 1));
       list.innerHTML = (pts.length ? `<div class="p-group">Patients</div>` + items.slice(0, pts.length).map((it, i) => `<div class="p-item ${i === cur ? 'on' : ''}" data-i="${i}">${it.html}</div>`).join('') : '')
         + (scr.length ? `<div class="p-group">Screens</div>` + items.slice(pts.length).map((it, i) => `<div class="p-item ${i + pts.length === cur ? 'on' : ''}" data-i="${i + pts.length}">${it.html}</div>`).join('') : '')
-        + (!items.length ? `<div class="empty">${icon('search')}<b>Nothing found</b><span>Try a name, MRN, Civil ID or a screen name.</span></div>` : '');
+        + (!items.length ? `<div class="empty">${icon('search')}<b>Nothing found</b><span>Try a screen name, for example User Master.</span></div>` : '');
       $$('.p-item', list).forEach(n => n.addEventListener('click', () => { location.href = items[+n.dataset.i].href; }));
     }
     input.addEventListener('input', () => { cur = 0; draw(); });
@@ -482,13 +565,17 @@
     return y + ' y';
   }
   function openNotifications() {
-    // Only items whose screen the user may open (default deny).
-    const list = (db.notifications || []).filter(n => !n.opt || can(n.opt, 'view')).slice(0, 8);
+    /* Work items for this user in this context. FRD v1.3: only administrative items; no patient data on Home. */
+    const u = me();
+    const pend = pendingFor(c => canDecide(c) || c.requestedById === u.id);
+    const mineDone = (db.pendingChanges || []).filter(c => c.requestedById === u.id && c.status !== 'Pending approval').slice(0, 3);
+    const items = pend.map(c => ({ icon: 'inbox', title: (canDecide(c) ? 'Approval needed: ' : 'Waiting for approval: ') + c.no, text: c.label + ' · ' + c.requestedBy, at: fmtWhen(c.requestedAt), href: hasAnyAdmin() ? 'admin.html#approvals' : null }))
+      .concat(mineDone.map(c => ({ icon: c.status === 'Approved' ? 'circle-check' : 'circle-x', title: c.no + ' ' + c.status.toLowerCase(), text: c.label + (c.decisionReason ? ' · ' + c.decisionReason : ''), at: fmtWhen(c.decidedAt), href: null })));
     prefs.notifSeen = true; savePrefs();
     const dot = $('#bellBtn .dot'); if (dot) dot.remove();
-    drawer({ title: 'Notifications', sub: 'Work items for your role in this context.', narrow: true,
-      body: list.length ? `<div class="list-rows">${list.map(n => `<a href="${n.href ? R(n.href) : '#'}" class="row" style="color:var(--ink);padding:10px 4px;gap:12px;align-items:flex-start;border-radius:8px">${icon(n.icon || 'bell')}<div class="grow"><b>${esc(n.title)}</b><div class="small muted">${esc(n.text || '')}</div></div><span class="small mute" style="white-space:nowrap">Today ${esc(n.at || '')}</span></a>`).join('')}</div>`
-        : `<div class="empty">${icon('bell')}<b>No new notifications</b><span>Critical results, approvals and alerts for your role appear here.</span></div>` });
+    drawer({ title: 'Notifications', sub: 'Approvals and decisions for you in this context.', narrow: true,
+      body: items.length ? `<div class="list-rows">${items.map(n => `<${n.href ? `a href="${R(n.href)}"` : 'div'} class="row" style="color:var(--ink);padding:10px 4px;gap:12px;align-items:flex-start;border-radius:8px">${icon(n.icon)}<div class="grow"><b>${esc(n.title)}</b><div class="small muted">${esc(n.text)}</div></div><span class="small mute" style="white-space:nowrap">${esc(n.at)}</span></${n.href ? 'a' : 'div'}>`).join('')}</div>`
+        : `<div class="empty">${icon('bell')}<b>No new notifications</b><span>Approvals waiting for you and decisions on your requests appear here.</span></div>` });
   }
   function rolesLabel(userId, ctx) {
     const r = db.assignments.filter(a => a.userId === userId && ctxKey(a) === ctxKey(ctx) && assignmentUsable(a).ok).map(a => L.rName(a.roleId));
@@ -496,32 +583,47 @@
   }
 
   function openUserMenu(anchor) {
-    const old = $('.menu'); if (old) { old.remove(); return; }
+    const old = $('.menu'); if (old) { old.remove(); anchor.setAttribute('aria-expanded', 'false'); return; }
     const r = anchor.getBoundingClientRect();
     const m = document.createElement('div');
-    m.className = 'menu'; m.setAttribute('role', 'menu');
+    m.className = 'menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Account');
     m.style.top = (r.bottom + 8 + window.scrollY) + 'px';
     m.style.right = Math.max(12, window.innerWidth - r.right) + 'px';
     const u = me();
     m.innerHTML = `<div style="padding:10px 12px"><b>${esc(u.displayName)}</b><div class="muted small">${esc(u.login)} · ${esc(u.email || '')}</div></div><hr>
-      <button data-a="profile">${icon('user')} My profile and preferences</button>
-      <button data-a="ctx">${icon('arrow-right-left')} Switch context</button>
-      <button data-a="pwd">${icon('key-round')} Change password</button><hr>
-      <button data-a="logout" class="danger">${icon('log-out')} Log out</button>`;
+      <button role="menuitem" data-a="profile">${icon('user')} My profile and preferences</button>
+      ${contextsFor(u.id).length > 1 ? `<button role="menuitem" data-a="ctx">${icon('arrow-right-left')} Switch context</button>` : ''}
+      <button role="menuitem" data-a="pwd">${icon('key-round')} Change password</button><hr>
+      <button role="menuitem" data-a="logout" class="danger">${icon('log-out')} Log out</button>`;
     document.body.appendChild(m);
-    setTimeout(() => document.addEventListener('click', function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
+    anchor.setAttribute('aria-expanded', 'true');
+    const items = $$('button', m);
+    const close = (focusBack) => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', off); if (focusBack) anchor.focus(); };
+    function off(e) { if (!m.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) close(); }
+    setTimeout(() => { document.addEventListener('click', off); items[0] && items[0].focus(); }, 0);
+    // HOM-08: keyboard operable menu.
+    m.addEventListener('keydown', (e) => {
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Tab') close();
+    });
     m.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return; m.remove();
+      const b = e.target.closest('button'); if (!b) return; close();
       if (b.dataset.a === 'logout') confirmLogout();
       if (b.dataset.a === 'pwd') openChangePassword();
       if (b.dataset.a === 'ctx') openContextSwitcher();
       if (b.dataset.a === 'profile') openMyProfile();
     });
   }
-  function confirmLogout() {
+  function confirmLogout() { confirmLeave(doLogoutConfirm, 'log out'); }
+  function doLogoutConfirm() {
     confirm({ title: 'Log out?', body: 'Your session ends on this device. Unsaved changes are lost.', confirm: 'Log out', icon: 'log-out', onConfirm: () => {
-      audit('Logout', 'Session', { id: me().id, label: me().login }, []);
-      clearSession(); location.href = R('login.html?out=1');
+      const u = me();
+      if (u) audit('Logout', 'Session', { id: u.id, label: u.login }, [], { reason: 'User logged out' });   // LOG-09
+      clearSession(); try { sessionStorage.clear(); } catch (e) { /* ignore */ }
+      location.href = R('login.html?out=1');
     } });
   }
 
@@ -531,20 +633,41 @@
     drawer({ title: 'My profile', sub: 'You can change your display preferences and contact details. Roles, status and access are managed by an administrator.',
       body: `<div class="row" style="margin-bottom:18px"><span class="avatar lg">${initials(u.displayName)}</span><div><b style="font-size:16px">${esc(u.displayName)}</b><div class="muted">${esc(u.login)}</div></div></div>
       <div class="form-grid">
-        <div class="field"><label>Mobile</label><input class="input" id="pMobile" value="${esc(u.mobile)}"></div>
-        <div class="field"><label>Email</label><input class="input" id="pEmail" value="${esc(u.email)}"></div>
-        <div class="field"><label>Theme</label><select class="input" id="pTheme"><option value="light">Light</option><option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>Dark</option></select></div>
-        <div class="field"><label>Home layout</label><select class="input" id="pLayout"><option value="tiles">Tiles</option><option value="list" ${prefs.layout === 'list' ? 'selected' : ''}>List</option></select></div>
-        <div class="full banner info">${icon('info')}<span>Changing the email used for password recovery needs verification before it is used (USR-03).</span></div>
+        <div class="field"><label for="pMobile">Mobile</label><input class="input" id="pMobile" value="${esc(u.mobile)}" autocomplete="tel"><div class="err hidden" data-err="pMobile"></div></div>
+        <div class="field"><label for="pEmail">Email</label><input class="input" id="pEmail" value="${esc(u.email)}" autocomplete="email"><div class="err hidden" data-err="pEmail"></div></div>
+        <div class="field"><label for="pTheme">Theme</label><select class="input" id="pTheme"><option value="light">Light</option><option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>Dark</option></select></div>
+        <div class="field"><label for="pLayout">Home layout</label><select class="input" id="pLayout"><option value="tiles">Tiles</option><option value="list" ${prefs.layout === 'list' ? 'selected' : ''}>List</option></select></div>
+        <div class="full banner info">${icon('info')}<span>A new email address is used for password recovery only after it has been verified (USR-03).</span></div>
       </div>`,
-      foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="pSave">Save</button>`,
-      onMount: (el, close) => $('#pSave', el).addEventListener('click', () => {
-        u.mobile = $('#pMobile', el).value.trim(); u.email = $('#pEmail', el).value.trim(); save();
-        prefs.theme = $('#pTheme', el).value; prefs.layout = $('#pLayout', el).value; savePrefs();
-        document.documentElement.setAttribute('data-theme', prefs.theme);
-        audit('Profile self-service update', 'User', { id: u.id, label: u.login }, [['Contact details', '', 'Updated']]);
-        close(); toast('Profile saved'); setTimeout(() => location.reload(), 400);
-      }) });
+      foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="pSave" disabled>Save</button>`,
+      onMount: (el, close) => {
+        const mob = $('#pMobile', el), em = $('#pEmail', el), th = $('#pTheme', el), ly = $('#pLayout', el), btn = $('#pSave', el);
+        const err = (id, msg) => { const e = $(`[data-err=${id}]`, el); e.textContent = msg || ''; e.classList.toggle('hidden', !msg); };
+        const upd = () => {
+          const mv = mob.value.trim(), ev = em.value.trim();
+          const mOk = !mv || PHONE_RE.test(mv), eOk = !!ev && EMAIL_RE.test(ev);
+          err('pMobile', mOk ? '' : 'Enter a valid phone number.'); err('pEmail', eOk ? '' : 'Enter a valid email address.');
+          const changed = mv !== (u.mobile || '') || ev !== (u.email || '') || th.value !== (prefs.theme || 'light') || ly.value !== (prefs.layout || 'tiles');
+          btn.disabled = !(mOk && eOk && changed);
+        };
+        [mob, em].forEach(i => i.addEventListener('input', upd)); [th, ly].forEach(i => i.addEventListener('change', upd)); upd();
+        btn.addEventListener('click', () => {
+          if (btn.disabled) return;
+          const s = session(); const why = s ? sessionProblem(s) : 'ended'; if (why) { endSession(why); return; }
+          if (simulatedFailure()) { failure('Your profile was not saved.', () => btn.click()); return; }
+          btn.disabled = true;
+          const ch = [];
+          if (mob.value.trim() !== (u.mobile || '')) ch.push(['Mobile', u.mobile || '', mob.value.trim()]);
+          if (em.value.trim() !== (u.email || '')) ch.push(['Email', u.email || '', em.value.trim()]);
+          u.mobile = mob.value.trim(); u.email = em.value.trim();
+          if (ch.length) { u.updatedBy = u.displayName; u.updatedAt = nowStamp(); u.version = (u.version || 1) + 1; }
+          save();
+          prefs.theme = th.value; prefs.layout = ly.value; savePrefs();
+          document.documentElement.setAttribute('data-theme', prefs.theme);
+          if (ch.length) audit('Profile self-service update', 'User', { id: u.id, label: u.login }, ch);
+          clearDirty(); close(); toast('Profile saved'); setTimeout(() => location.reload(), 400);
+        });
+      } });
   }
 
   /* HOM-09 */
@@ -564,7 +687,7 @@
   function openChangePassword() {
     const u = me();
     if (u.authSource !== 'Local') { confirm({ title: 'Change password with your provider', body: 'Your account uses an external identity provider. Change your password there.', tone: 'primary', confirm: 'OK' }); return; }
-    drawer({ title: 'Change password', sub: 'After the change, your other sessions are signed out.',
+    drawer({ title: 'Change password', sub: 'After the change, your other sessions are signed out. This session stays open.',
       body: `<div class="stack">${pwField('cpCur', 'Current password', 'current-password')}${pwField('cpNew', 'New password', 'new-password')}
         <ul class="rules" id="cpRules"></ul>${pwField('cpConf', 'Confirm new password', 'new-password')}</div>`,
       foot: `<span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="cpSave" disabled>Change password</button>`,
@@ -572,20 +695,31 @@
         bindEyes(el);
         const cur = $('#cpCur', el), nw = $('#cpNew', el), cf = $('#cpConf', el), btn = $('#cpSave', el);
         const upd = () => {
-          const rules = passwordRules(nw.value, u);
+          const rules = passwordRules(nw.value, u).concat([{ ok: !!nw.value && nw.value !== cur.value, t: 'Different from your current password' }]);
           $('#cpRules', el).innerHTML = rules.map(r => `<li class="${r.ok ? 'ok' : ''}">${icon(r.ok ? 'circle-check' : 'minus')}${r.t}</li>`).join('');
           const match = cf.value && cf.value === nw.value;
           const e = $('[data-err=cpConf]', el); e.textContent = cf.value && !match ? 'Passwords do not match.' : ''; e.classList.toggle('hidden', !(cf.value && !match));
           btn.disabled = !(cur.value && rules.every(r => r.ok) && match);
         };
-        [cur, nw, cf].forEach(i => i.addEventListener('input', upd)); upd();
-        btn.addEventListener('click', () => {
+        [cur, nw, cf].forEach(i => i.addEventListener('input', () => { cur.classList.remove('bad'); const e = $('[data-err=cpCur]', el); e.classList.add('hidden'); upd(); })); upd();
+        const doSave = () => {
+          const s = session(); const why = s ? sessionProblem(s) : 'ended';
+          if (why) { endSession(why); return; }
           const e = $('[data-err=cpCur]', el);
           if (cur.value !== u.demoPassword) { e.textContent = 'The current password is not correct.'; e.classList.remove('hidden'); cur.classList.add('bad'); audit('Password change failed', 'User', { id: u.id, label: u.login }, [], { outcome: 'Failure', reason: 'Wrong current password' }); return; }
-          u.demoPassword = nw.value; save();
-          audit('Password changed', 'User', { id: u.id, label: u.login }, [['Other sessions', '', 'Signed out']]);
-          close(); toast('Password changed. Other sessions were signed out.');
-        });
+          if (nw.value === u.demoPassword) { const n = $('[data-err=cpNew]', el); n.textContent = 'The new password must be different from the current one.'; n.classList.remove('hidden'); audit('Password change failed', 'User', { id: u.id, label: u.login }, [], { outcome: 'Failure', reason: 'New password same as current' }); return; }
+          if (simulatedFailure()) { failure('Your password was not changed.', () => { btn.disabled = false; btn.click(); }); return; }
+          btn.disabled = true;
+          // LOG-07/HOM-09: every other session ends; this one is re-issued so it survives.
+          const now = Date.now();
+          u.demoPassword = nw.value; u.sessionsRevokedAt = now; u.firstLogin = false; save();
+          setSession(Object.assign(session(), { issuedAt: now }));
+          (db.resetTokens || []).filter(t => t.userId === u.id && !t.used).forEach(t => { t.used = true; t.usedAt = now; t.closedBy = 'Password changed'; });
+          save();
+          audit('Password changed', 'User', { id: u.id, label: u.login }, [['Password', '', 'Changed'], ['Other sessions', '', 'Signed out']]);   // no password values
+          clearDirty(); close(); toast('Password changed. Your other sessions were signed out.');
+        };
+        btn.addEventListener('click', () => { if (!btn.disabled) doSave(); });
       } });
   }
 
@@ -635,17 +769,23 @@
     render();
     return root;
   }
-  function openContextSwitcher() {
+  function openContextSwitcher() { confirmLeave(doContextSwitcher, 'switch context'); }
+  function doContextSwitcher() {
     const s = session(); let picked = null;
     drawer({ title: 'Switch context', narrow: true, sub: 'Only the companies, branches and departments you are authorized for are listed.',
-      body: `<div id="cxHost"></div><div class="banner warn" style="margin-top:16px">${icon('triangle-alert')}<span>Switching reloads your modules and permissions and clears filters and cached data. Unsaved edits are lost.</span></div>`,
+      body: `<div id="cxHost"></div><div class="banner info" style="margin-top:16px">${icon('info')}<span>Switching reloads your modules and permissions and clears filters and cached data.</span></div>`,
       foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="cxGo" disabled>Switch</button>`,
       onMount: (el, close) => {
         $('#cxHost', el).appendChild(contextPicker(s.userId, s.ctx, c => { picked = c; $('#cxGo', el).disabled = !c || ctxKey(c) === ctxKey(s.ctx); }));
         $('#cxGo', el).addEventListener('click', () => {
-          const old = s.ctx; s.ctx = picked; setSession(s);
-          audit('Context switched', 'Session', { id: s.userId, label: me().login }, [['Context', tupleText(old, true), tupleText(picked, true)]]);
-          close(); location.href = R('home.html');
+          const cur = session(); const why = cur ? sessionProblem(cur) : 'ended';
+          if (why) { endSession(why); return; }
+          // HOM-04/HOM-06: the chosen context must still be valid at the moment of switching.
+          if (!picked || !contextsFor(cur.userId).some(c => ctxKey(c) === ctxKey(picked))) { toast('That context is no longer available. Choose another one.', 'err'); close(); setTimeout(doContextSwitcher, 300); return; }
+          const old = cur.ctx; cur.ctx = picked; setSession(cur);
+          try { Object.keys(sessionStorage).filter(k => k !== SESSION_KEY).forEach(k => sessionStorage.removeItem(k)); } catch (e) { /* ignore */ }
+          audit('Context switched', 'Session', { id: cur.userId, label: me().login }, [['Context', tupleText(old, true), tupleText(picked, true)]]);
+          clearDirty(); close(); location.href = R('home.html');
         });
       } });
   }
@@ -654,26 +794,34 @@
   function effectiveRule(key, branchId) {
     const rule = db.rules.find(r => r.key === key);
     const br = L.branch(branchId) || {};
-    const act = v => v.status === 'Active' && v.from <= today() && (!v.to || v.to >= today());
+    // RUL-03: a Scheduled version is in force from its start date; an Active one until its end date.
+    const act = v => (v.status === 'Active' || v.status === 'Scheduled') && v.from <= today() && (!v.to || v.to >= today());
     const b = db.ruleVersions.find(v => v.key === key && v.scope === 'branch' && v.scopeId === branchId && act(v));
     if (b) return { value: b.value, source: 'Branch', version: b };
     const c = db.ruleVersions.find(v => v.key === key && v.scope === 'company' && v.scopeId === br.companyId && act(v));
     if (c) return { value: c.value, source: 'Company', version: c };
+    const sv = db.ruleVersions.find(v => v.key === key && v.scope === 'system' && act(v));
+    if (sv) return { value: sv.value, source: 'System', version: sv };
     return { value: rule ? rule.sysDefault : null, source: 'System', version: null };
   }
-  let idleT, warnT;
+  let idleT, warnT, warnClose = null, warnEl = null;
   function startIdleTimer() {
     const s = session(); if (!s || !s.ctx) return;
     const mins = Number(effectiveRule('idle_timeout', s.ctx.branchId).value) || 15;
     const reset = () => {
       clearTimeout(idleT); clearTimeout(warnT);
       warnT = setTimeout(() => {
-        confirm({ title: 'Are you still there?', body: `For your security, you will be signed out in 1 minute because of inactivity (${mins} minutes, Entity Rule).`, tone: 'warn', icon: 'clock', confirm: 'Stay signed in', cancel: 'Log out', onConfirm: reset,
-          onMount: (el) => $('[data-cancel]', el).addEventListener('click', () => { clearSession(); location.href = R('login.html?idle=1'); }) });
-      }, (mins - 1) * 60000);
-      idleT = setTimeout(() => { clearSession(); location.href = R('login.html?idle=1'); }, mins * 60000);
+        if (warnClose && warnEl && document.body.contains(warnEl)) return;
+        warnClose = confirm({ title: 'Are you still there?', body: `For your security, you will be signed out in 1 minute because of inactivity (${mins} minutes, Entity Rule).`, tone: 'warn', icon: 'clock', confirm: 'Stay signed in', cancel: 'Log out',
+          onConfirm: () => { warnClose = null; touchSession(); reset(); },
+          onMount: (el) => { warnEl = el; $('[data-cancel]', el).addEventListener('click', () => { warnClose = null; const u = me(); if (u) audit('Logout', 'Session', { id: u.id, label: u.login }, [], { reason: 'Chose log out at the idle warning' }); clearSession(); location.href = R('login.html?out=1'); }); } });
+      }, Math.max(0, mins - 1) * 60000);
+      idleT = setTimeout(() => endSession('idle'), mins * 60000);   // endSession audits "Session expired (idle)"
     };
-    ['click', 'keydown', 'mousemove'].forEach(e => document.addEventListener(e, debounce(reset, 1500)));
+    // Activity resets the timer while no warning is open; once the warning shows, the user must answer it.
+    ['click', 'keydown', 'mousemove'].forEach(e => document.addEventListener(e, debounce(() => { if (warnClose && warnEl && document.body.contains(warnEl)) return; warnClose = null; touchSession(); reset(); }, 1500)));
+    // Another tab may have ended, revoked or idled out the session.
+    setInterval(() => { const x = session(); if (!x) location.replace(R('login.html?ended=1')); else { const w = sessionProblem(x); if (w) endSession(w); } }, 30000);
     reset();
   }
   function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
@@ -710,12 +858,15 @@
       const all = rows(); const pages = Math.max(1, Math.ceil(all.length / size));
       st.page = Math.min(st.page, pages);
       const slice = all.slice((st.page - 1) * size, st.page * size);
-      tb.innerHTML = slice.length ? slice.map((x, i) => `<tr class="${o.onRow ? 'click' : ''}" data-i="${i}">${o.columns.map(c => `<td class="${c.cls || ''}">${c.render(x)}</td>`).join('')}</tr>`).join('')
+      tb.innerHTML = slice.length ? slice.map((x, i) => `<tr class="${o.onRow ? 'click' : ''}" data-i="${i}" ${o.onRow ? 'tabindex="0" aria-label="Open record"' : ''}>${o.columns.map(c => `<td class="${c.cls || ''}">${c.render(x)}</td>`).join('')}</tr>`).join('')
         : `<tr><td colspan="${o.columns.length}"><div class="empty">${icon(o.emptyIcon || 'search')}<b>${esc(o.empty || 'No records found')}</b>${st.q || Object.values(st.filters).some(Boolean) ? '<span>Try a different search or clear the filters.</span> <button class="link-btn" data-clear>Clear search and filters</button>' : ''}</div></td></tr>`;
       $('.cnt', host).textContent = `${all.length} record${all.length === 1 ? '' : 's'}`;
       $('.pg', host).textContent = `Page ${st.page} of ${pages}`;
       $('[data-p="-1"]', host).disabled = st.page <= 1; $('[data-p="1"]', host).disabled = st.page >= pages;
-      if (o.onRow) $$('tr.click', tb).forEach(tr => tr.addEventListener('click', (e) => { if (e.target.closest('button,a,input,select')) return; o.onRow(slice[+tr.dataset.i]); }));
+      if (o.onRow) $$('tr.click', tb).forEach(tr => {
+        tr.addEventListener('click', (e) => { if (e.target.closest('button,a,input,select')) return; o.onRow(slice[+tr.dataset.i]); });
+        tr.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === tr) { e.preventDefault(); o.onRow(slice[+tr.dataset.i]); } });
+      });
       const clr = $('[data-clear]', tb); if (clr) clr.addEventListener('click', () => { st.q = ''; st.filters = {}; $('.search input', host).value = ''; $$('[data-f]', host).forEach(s => s.value = ''); draw(); });
       o.afterDraw && o.afterDraw(tb, slice);
     }
@@ -755,13 +906,15 @@
   const PHONE_RE = /^\+?[0-9 ()-]{6,20}$/;
 
   /* ---------- Audit drawer (AUD-05) ---------- */
+  /* AUD-05: record history is visible only with View Audit (Audit Log view). Admin Access alone is not enough. */
+  function canViewAudit() { return can('admin.reports.audit', 'view'); }
   function historyDrawer(recordId, title) {
     const ev = db.audit.filter(e => e.recordId === recordId);
-    if (!can('admin.reports.audit', 'view') && !can('admin.security.users', 'admin') && !can('admin.org.company', 'admin')) {
+    if (!canViewAudit()) {
       toast('You do not have View Audit permission for this record.', 'err'); return;
     }
     drawer({ title: 'History', sub: esc(title) + ' · read-only audit trail (AUD-05)',
-      body: ev.length ? `<div class="timeline">${ev.map(e => `<div class="tl-item"><b>${esc(e.action)}</b> ${badge(e.outcome)}<div class="meta">${fmtDate(e.at)} · ${esc(e.actor)} · ${esc(e.source)} · ${esc(e.id)}</div>${e.reason ? `<div class="small" style="margin-top:4px">Reason: ${esc(e.reason)}</div>` : ''}${e.changes.length ? `<div class="diff" style="margin-top:8px"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${e.changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1] || '(empty)')}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>` : ''}</div>`).join('')}</div>`
+      body: ev.length ? `<div class="timeline">${ev.map(e => `<div class="tl-item"><b>${esc(e.action)}</b> ${badge(e.outcome)}<div class="meta">${fmtWhen(e.at)} · ${esc(e.actor)} · ${esc(e.source)} · ${esc(e.id)}</div>${e.reason ? `<div class="small" style="margin-top:4px">Reason: ${esc(e.reason)}</div>` : ''}${e.changes.length ? `<div class="diff" style="margin-top:8px"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${e.changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1] || '(empty)')}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>` : ''}</div>`).join('')}</div>`
         : `<div class="empty">${icon('history')}<b>No history yet</b><span>Changes to this record will appear here.</span></div>` });
   }
 
@@ -783,10 +936,164 @@
       } });
   }
 
-  function lastUpdated(r) { return `<span class="small muted">${esc(r.updatedBy || '')}<br>${fmtDate(r.updatedAt)}</span>`; }
+  function lastUpdated(r) { return `<span class="small muted">${esc(r.updatedBy || '')}<br>${fmtWhen(r.updatedAt)}</span>`; }
   function codeName(code, name, sub) { return `<div class="cell-main"><b>${esc(name)}</b><span class="mono">${esc(code)}</span>${sub ? ` · <span>${sub}</span>` : ''}</div>`; }
+
+  /* ---------- Operation guard (HOM-05, HOM-06) ----------
+   * Revalidate before every protected operation: session, user status, context and permission.
+   * Hidden buttons are never the only control. Returns true when allowed. */
+  function guard(opt, action, what) {
+    const s = session();
+    const why = s ? sessionProblem(s) : 'ended';
+    if (why) { endSession(why); return false; }
+    const u = me();
+    if (!u || u.status !== 'Active' || u.blocked) { endSession('ended'); return false; }
+    if (!s.ctx || !contextsFor(u.id).some(c => ctxKey(c) === ctxKey(s.ctx))) {
+      toast('Your current context is no longer valid. Choose another context.', 'err');
+      setTimeout(() => { s.ctx = null; setSession(s); location.replace(R('context.html?invalid=1')); }, 1200);
+      return false;
+    }
+    if (!can(opt, action || 'view')) {
+      const ref = 'DEN-' + String(Date.now()).slice(-6);
+      audit('Access denied', 'Authorization', { id: opt, label: (optionById(opt) || {}).name || opt }, [], { outcome: 'Denied', reason: 'Missing ' + (action || 'view') + ' permission' + (what ? ' for ' + what : '') + '. Reference ' + ref });
+      toast('You do not have permission to do this. Reference ' + ref + '.', 'err');
+      return false;
+    }
+    return true;
+  }
+
+  /* ---------- Organizational scope (ADM-07, ADM-08) ----------
+   * Which companies and branches the user may see or change through an option and action.
+   * System-scope privileged roles: everything. Company-scope privileged roles: every branch of the
+   * assignment's company. Anything else: the assignment's own branch only. */
+  function scopeFor(opt, action) {
+    const s = session(), out = { all: false, companies: new Set(), branches: new Set() };
+    if (!s) return mkScope(out);
+    db.assignments.filter(a => a.userId === s.userId && assignmentUsable(a).ok).forEach(a => {
+      const r = L.role(a.roleId); if (!r) return;
+      const acts = (r.perms || {})[opt] || [];
+      if (!acts.includes(action || 'view')) return;
+      const lvl = adminLevel(r);
+      if (lvl === 'System') out.all = true;
+      else if (lvl === 'Company') { out.companies.add(a.companyId); db.branches.filter(b => b.companyId === a.companyId).forEach(b => out.branches.add(b.id)); }
+      else { out.companies.add(a.companyId); out.branches.add(a.branchId); }
+    });
+    return mkScope(out);
+  }
+  /* Role field adminLevel: System (every company), Company (the assignment's company) or Branch (the assignment's branch).
+   * Company-wide and system-wide reach is an explicit grant on the role (ADM-07). */
+  function adminLevel(r) { return r.adminLevel || (r.scope === 'System' && r.privileged ? 'System' : 'Branch'); }
+  function mkScope(o) {
+    o.company = (id) => o.all || o.companies.has(id);
+    o.branch = (id) => o.all || o.branches.has(id);
+    /* Company-level records (company master, company rules) need company-wide rights, not one branch. */
+    o.wholeCompany = (id) => o.all || (o.companies.has(id) && db.branches.filter(b => b.companyId === id).every(b => o.branches.has(b.id)));
+    o.label = o.all ? 'All companies' : Array.from(o.companies).map(id => (L.company(id) || {}).code).join(', ') + ' · ' + o.branches.size + ' branch' + (o.branches.size === 1 ? '' : 'es');
+    return o;
+  }
+
+  /* ---------- Last usable privileged administrator (ADM-11) ----------
+   * Counts users who could still administer users and access if a change were applied.
+   * The demo role is a walkthrough account and does not count. */
+  const PRIV_OPTS = ['admin.security.users', 'admin.security.mapping', 'admin.security.roles'];
+  function privilegedAdmins() {
+    const ids = new Set();
+    db.assignments.forEach(a => {
+      if (!assignmentUsable(a).ok) return;
+      const r = L.role(a.roleId);
+      if (!r || !r.privileged || r.id === 'ro_demo') return;
+      if (PRIV_OPTS.every(o => ((r.perms || {})[o] || []).includes('edit') || ((r.perms || {})[o] || []).includes('add'))) ids.add(a.userId);
+    });
+    return Array.from(ids);
+  }
+  /* Simulate a change on a copy of the data; true when at least one privileged administrator remains. */
+  function keepsAdmin(change) {
+    // Simulate on copies of every list, then put the original lists back, so records the page
+    // already holds stay the live ones.
+    const orig = {}; Object.keys(db).forEach(k => { orig[k] = db[k]; db[k] = JSON.parse(JSON.stringify(db[k])); });
+    let left = 0;
+    try { change(db); left = privilegedAdmins().length; } finally { Object.keys(db).forEach(k => { if (k in orig) db[k] = orig[k]; else delete db[k]; }); }
+    return left > 0;
+  }
+  const LAST_ADMIN_MSG = 'This change would leave no usable privileged administrator. Grant the role to another administrator first.';
+
+  /* ---------- Concurrent edits (ADM-04) ----------
+   * Remember the version when a form opens; before saving, reload the stored record and compare. */
+  function staleCheck(list, id, v0) {
+    if (!id) return null;
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORE_KEY));
+      const r = ((stored && stored[list]) || []).find(x => x.id === id);
+      if (r && (r.version || 1) !== (v0 || 1)) return `This record was changed by ${r.updatedBy || 'another user'} at ${fmtWhen(r.updatedAt)}. Close the form and open it again to see the changes.`;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  /* ---------- Created and changed stamps (standard fields) ---------- */
+  function stampNew(rec) { const n = (me() || {}).displayName || 'System'; rec.createdBy = n; rec.createdAt = nowStamp(); rec.updatedBy = n; rec.updatedAt = rec.createdAt; rec.version = 1; return rec; }
+  function stampEdit(rec) { rec.updatedBy = (me() || {}).displayName || 'System'; rec.updatedAt = nowStamp(); rec.version = (rec.version || 1) + 1; return rec; }
+  function createdLine(r) { return r.createdAt ? `Created by ${esc(r.createdBy || '-')} on ${fmtWhen(r.createdAt)} · Last changed by ${esc(r.updatedBy || '-')} on ${fmtWhen(r.updatedAt)} · Version ${esc(r.version || 1)}` : `Last changed by ${esc(r.updatedBy || '-')} on ${fmtWhen(r.updatedAt)} · Version ${esc(r.version || 1)}`; }
+
+  /* ---------- Recoverable errors (OPS-01, HOM-07) ----------
+   * Shows a message with a reference number and no internal details. Add ?fail=save to any admin URL
+   * to see the first save fail once. */
+  function failure(msg, retry) {
+    const ref = 'ERR-' + String(Date.now()).slice(-6);
+    confirm({ title: 'Something went wrong', icon: 'triangle-alert', tone: 'warn', body: `${esc(msg || 'The change was not saved.')} Nothing was changed, so you can try again safely.<div class="small muted" style="margin-top:8px">Reference ${ref}</div>`, confirm: retry ? 'Try again' : 'Close', onConfirm: () => { retry && retry(); } });
+    return ref;
+  }
+  let failOnce = param('fail') === 'save';
+  function simulatedFailure() { if (failOnce) { failOnce = false; return true; } return false; }
+
+  /* ---------- Unsaved changes (HOM-04) ---------- */
+  const dirtyForms = new Set();
+  document.addEventListener('input', (e) => { const d = e.target.closest && e.target.closest('.drawer'); if (d && !e.target.closest('.filters')) dirtyForms.add(d); });
+  function isDirty() { Array.from(dirtyForms).forEach(d => { if (!document.body.contains(d)) dirtyForms.delete(d); }); return dirtyForms.size > 0; }
+  function clearDirty() { dirtyForms.clear(); }
+  function confirmLeave(go, what) {
+    if (!isDirty()) { go(); return; }
+    confirm({ title: 'Discard unsaved changes?', body: `You have unsaved changes in an open form. If you ${what || 'continue'}, they are lost.`, tone: 'warn', icon: 'triangle-alert', confirm: 'Discard changes', onConfirm: () => { clearDirty(); go(); } });
+  }
+  window.addEventListener('beforeunload', (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* ---------- Maker-checker approval (FRD 11, ROL, MAP) ----------
+   * When the Entity Rule "Administrative change approval" is on, privileged role grants and role permission
+   * changes are saved as a request with no effect. Another user with Approve on the same option applies or
+   * rejects it. Payload ops are generic: { list, add } adds a record, { list, id, patch } changes fields. */
+  function approvalRequired() { const s = session(); return !!(s && s.ctx && effectiveRule('admin_approval', s.ctx.branchId).value); }
+  function requestChange(o) {
+    db.pendingChanges = db.pendingChanges || [];
+    const u = me() || {};
+    const req = { id: uid('chg'), no: 'CHG-' + String(1000 + db.pendingChanges.length + 1), type: o.type, opt: o.opt, label: o.label, summary: o.summary || [], ops: o.ops, reason: o.reason || '', requestedBy: u.displayName, requestedById: u.id, requestedAt: nowStamp(), status: 'Pending approval' };
+    db.pendingChanges.unshift(req); save();
+    audit('Change submitted for approval', o.entity || 'Approval', { id: req.id, label: req.no + ' · ' + o.label }, req.summary, { reason: o.reason || '' });
+    return req;
+  }
+  function pendingFor(pred) { return (db.pendingChanges || []).filter(c => c.status === 'Pending approval' && (!pred || pred(c))); }
+  function canDecide(c) { const u = me(); return !!u && c.status === 'Pending approval' && c.requestedById !== u.id && can(c.opt, 'approve'); }
+  function applyOps(ops) {
+    ops.forEach(op => {
+      const list = db[op.list] = db[op.list] || [];
+      if (op.add) list.push(op.add);
+      else { const r = list.find(x => x.id === op.id); if (r) Object.assign(r, op.patch); }
+    });
+  }
+  function decideChange(id, approve, reason) {
+    const c = (db.pendingChanges || []).find(x => x.id === id);
+    if (!c || !canDecide(c)) { toast('You cannot decide this request. The requester cannot approve their own change.', 'err'); return false; }
+    if (approve && !keepsAdmin(d => { applyOpsOn(d, c.ops); })) { toast(LAST_ADMIN_MSG, 'err'); return false; }
+    if (approve) applyOps(c.ops);
+    c.status = approve ? 'Approved' : 'Rejected'; c.decidedBy = me().displayName; c.decidedAt = nowStamp(); c.decisionReason = reason || '';
+    save();
+    audit(approve ? 'Change approved and applied' : 'Change rejected', 'Approval', { id: c.id, label: c.no + ' · ' + c.label }, c.summary, { reason: reason || '' });
+    return true;
+  }
+  function applyOpsOn(d, ops) { ops.forEach(op => { const list = d[op.list] = d[op.list] || []; if (op.add) list.push(JSON.parse(JSON.stringify(op.add))); else { const r = list.find(x => x.id === op.id); if (r) Object.assign(r, JSON.parse(JSON.stringify(op.patch))); } }); }
 
   window.UI = { THEMES, themeColours, applyBrand, brandLogo, brandName, maintState, fmtLocal, ROOT, R, relPath, ageOf, moduleScreens, visibleModules, openPalette, db, save, resetDb, by, L, uid, today, nowStamp, esc, icon, $, $$, initials, param, fmtDate, badge, tupleText, ctxKey, contextsFor, permsFor, optionById, can, assignmentUsable, isActiveOn,
     session, setSession, clearSession, me, audit, toast, drawer, confirm, page, table, field, showErrors, CODE_RE, normCode, validUrl, EMAIL_RE, PHONE_RE,
-    historyDrawer, statusToggle, lastUpdated, codeName, prefs, savePrefs, contextPicker, effectiveRule, passwordRules, pwField, bindEyes, hasAnyAdmin, ADMIN_OPTS, rolesLabel };
+    historyDrawer, statusToggle, lastUpdated, codeName, prefs, savePrefs, contextPicker, effectiveRule, passwordRules, pwField, bindEyes, hasAnyAdmin, ADMIN_OPTS, rolesLabel,
+    guard, scopeFor, privilegedAdmins, keepsAdmin, LAST_ADMIN_MSG, staleCheck, stampNew, stampEdit, createdLine, failure, simulatedFailure, isDirty, clearDirty, confirmLeave,
+    fmtWhen, tzLabel, ctxTimezone, sessionProblem, endSession, userUsable, adminLevel,
+    approvalRequired, requestChange, pendingFor, canDecide, decideChange, openChangePassword, openMyProfile, openContextSwitcher, canViewAudit };
 })();

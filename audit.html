@@ -4,40 +4,93 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Audit Log · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=23fe09aeec">
-<script src="assets/icons.js?v=23fe09aeec"></script><script src="assets/data.js?v=23fe09aeec"></script><script src="assets/data-core.js?v=23fe09aeec"></script><script src="assets/data-settings.js?v=23fe09aeec"></script><script src="assets/i18n-ar.js?v=23fe09aeec"></script><script src="assets/i18n.js?v=23fe09aeec"></script><script src="assets/ui.js?v=23fe09aeec"></script>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script><script src="assets/kit.js?v=906551b404"></script>
+<style>
+.au-range { display: inline-flex; align-items: center; gap: 6px; }
+.au-range .input { height: 34px; width: 150px; }
+.au-range label { font-size: 12px; color: var(--mute); }
+</style>
 </head>
 <body>
 <script>
-const { db, $, $$, icon, esc, page, can, table, drawer, badge, fmtDate, audit } = UI;
-if (page({ active: 'audit.html', opt: 'admin.reports.audit', title: 'Audit Log', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Audit Log']],
+const { db, $, $$, icon, esc, page, can, table, drawer, badge, fmtDate, audit, me, nowStamp, today, toast } = UI;
+const OPT = 'admin.reports.audit';
+/* AUD-06: export of the audit log is separately permitted. Uses the audit option's Print action when the
+ * catalogue defines it, otherwise Print on administration reports. */
+const AUD_EXP = (UI.optionById(OPT).acts || []).includes('print') ? [OPT, 'print'] : ['admin.reports.view', 'print'];
+const canExport = can(OPT, 'view') && can(AUD_EXP[0], AUD_EXP[1]);
+const SC = UI.scopeFor(OPT, 'view');
+const inScope = e => Kit.eventInScope(e, SC);
+const unmask = can('admin.security.users', 'edit');
+const mask = v => unmask ? String(v == null ? '' : v) : Kit.maskContact(v);
+if (page({ active: 'audit.html', opt: OPT, title: 'Audit Log', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Audit Log']],
   subtitle: 'Read-only. Corrections create new events. Passwords, tokens and MFA secrets are never recorded.',
-  actions: can('admin.reports.view', 'print') ? `<button class="btn" id="exp">${icon('download')} Export</button>` : '', body: `<div class="banner info" style="margin-bottom:14px">${icon('info')}<span>Scope to be confirmed: SOW V4 places this audit log screen in the 2nd phase. Every change is still recorded.</span></div><div id="list"></div>` })) {
+  actions: canExport ? `<button class="btn" id="expCsv">${icon('file-text')} CSV</button><button class="btn" id="expXlsx">${icon('file-spreadsheet')} Excel (.xlsx)</button>` : '<span class="small muted">Export not permitted for your role</span>',
+  body: `<div class="banner info" style="margin-bottom:14px">${icon('info')}<span>Scope to be confirmed: SOW V4 places this audit log screen in the 2nd phase. Every change is still recorded.</span></div>
+    <div class="banner info" style="margin-bottom:14px">${icon('shield')}<span>Showing events in your scope: <b>${esc(SC.all ? 'All companies' : SC.label)}</b>. Times are shown in ${esc(UI.tzLabel())}.${unmask ? '' : ' Email addresses and phone numbers are masked for your role.'}</span></div>
+    <div class="small muted" id="auSum" style="margin-bottom:10px"></div><div id="list"></div>` })) {
+  audit('Audit log viewed', 'Audit', { id: 'audit', label: 'Audit log' }, [['Scope', '', SC.all ? 'All companies' : SC.label]]);
   const evId = e => String(e.id).replace(/^ev_/i, 'EV-');
-  const uniq = f => Array.from(new Set(db.audit.map(f))).sort().map(x => [x, x]);
-  table($('#list'), {
-    searchPlaceholder: 'Search record, actor, action or event ID', search: e => [e.id, evId(e), e.actor, e.action, e.record, e.reason].join(' '), pageSize: 15,
-    filters: [
-      { label: 'Range', options: [['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days']], test: (e, v) => (new Date(UI.today()) - new Date(e.at.slice(0, 10))) / 86400000 <= +v },
-      { label: 'Actor', options: uniq(e => e.actor), test: (e, v) => e.actor === v },
-      { label: 'Entity', options: uniq(e => e.entity), test: (e, v) => e.entity === v },
-      { label: 'Action', options: uniq(e => e.action), test: (e, v) => e.action === v },
-      { label: 'Outcome', options: uniq(e => e.outcome), test: (e, v) => e.outcome === v }],
-    rows: () => db.audit,
+  const corr = e => e.correlationId || ('corr-' + String(e.id).replace(/^ev_/i, '') + '-' + String(e.at).slice(11, 13));
+  const visible = () => db.audit.filter(inScope);
+  const uniq = f => Array.from(new Set(visible().map(f).filter(Boolean))).sort().map(x => [x, x]);
+  const back = n => { const x = new Date(today() + 'T00:00:00'); x.setDate(x.getDate() - n); const p = v => String(v).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`; };
+  const range = () => ({ from: $('#aFrom').value, to: $('#aTo').value });
+  const inRange = e => { const { from, to } = range(); const d = String(e.at).slice(0, 10); return (!from || d >= from) && (!to || d <= to); };
+  const filters = [
+    { label: 'Actor', options: uniq(e => e.actor), test: (e, v) => e.actor === v },
+    { label: 'Entity', options: uniq(e => e.entity), test: (e, v) => e.entity === v },
+    { label: 'Action', options: uniq(e => e.action), test: (e, v) => e.action === v },
+    { label: 'Outcome', options: uniq(e => e.outcome), test: (e, v) => e.outcome === v },
+    { label: 'Scope', options: uniq(e => e.scope || 'System'), test: (e, v) => (e.scope || 'System') === v }];
+  const searchText = e => [e.id, evId(e), e.actor, e.action, e.record, e.recordId, e.reason].join(' ');
+  let current = [];
+  let t; t = table($('#list'), {
+    searchPlaceholder: 'Search record, actor, action or event ID', search: searchText, pageSize: 15,
+    toolbar: `<select class="input" id="aPreset" aria-label="Date preset" style="width:auto"><option value="">Custom range</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="all">All dates</option></select><span class="au-range"><label for="aFrom">From</label><input type="date" class="input" id="aFrom" value="${back(30)}"><label for="aTo">To</label><input type="date" class="input" id="aTo" value="${today()}"></span>`,
+    filters,
+    rows: () => visible().filter(inRange),
     columns: [
-      { label: 'Time', render: e => `<span class="small">${fmtDate(e.at)}</span><br><span class="mono small muted">${esc(evId(e))}</span>`, sort: e => e.at },
+      { label: 'Time', render: e => `<span class="small" style="white-space:nowrap">${esc(UI.fmtWhen(String(e.at).slice(0, 16)))}</span><br><span class="mono small muted">${esc(evId(e))}</span>`, sort: e => e.at },
       { label: 'Actor', render: e => esc(e.actor), sort: e => e.actor },
       { label: 'Action', render: e => `<b>${esc(e.action)}</b><br><span class="small muted">${esc(e.entity)}</span>` },
-      { label: 'Record', render: e => esc(e.record) },
-      { label: 'Scope', render: e => `<span class="small">${esc(e.scope || '—')}</span>` },
+      { label: 'Record', render: e => esc(mask(e.record)) },
+      { label: 'Scope', render: e => `<span class="small">${esc(e.scope || 'System')}</span>` },
       { label: 'Changes', render: e => e.changes.length ? `${e.changes.length} field${e.changes.length > 1 ? 's' : ''}` : '<span class="muted">—</span>' },
       { label: 'Outcome', render: e => badge(e.outcome) },
     ],
-    onRow: e => drawer({ title: e.action, sub: `${esc(evId(e))} · ${fmtDate(e.at)} Asia/Kuwait`, wide: true,
-      body: `<dl class="kv" style="margin-bottom:16px"><dt>Actor</dt><dd>${esc(e.actor)}</dd><dt>Entity</dt><dd>${esc(e.entity)}</dd><dt>Record</dt><dd>${esc(e.record)} <span class="mono small muted">${esc(e.recordId)}</span></dd><dt>Scope</dt><dd>${esc(e.scope || '—')}</dd><dt>Outcome</dt><dd>${badge(e.outcome)}</dd><dt>Reason</dt><dd>${esc(e.reason || '—')}</dd><dt>Source</dt><dd>${esc(e.source)}</dd><dt>Correlation</dt><dd class="mono">corr-${esc(e.id.slice(3))}-${esc(e.at.slice(11, 13))}</dd></dl>
-        ${e.changes.length ? `<div class="diff"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${e.changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1] || '(empty)')}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>` : '<div class="muted">No field changes recorded for this event.</div>'}` }),
+    afterDraw: () => {
+      const s = t ? t.state : { q: '', filters: {} };
+      current = visible().filter(inRange).filter(e => (!s.q || searchText(e).toLowerCase().includes(s.q.toLowerCase())) && filters.every((f, i) => !s.filters[i] || f.test(e, s.filters[i])));
+      const { from, to } = range();
+      const ap = [`Date: ${from ? fmtDate(from) : 'any'} to ${to ? fmtDate(to) : 'any'}`].concat(filters.map((f, i) => s.filters[i] ? `${f.label}: ${s.filters[i]}` : null).filter(Boolean)).concat(s.q ? [`Search: "${s.q}"`] : []);
+      $('#auSum').textContent = `${current.length} events · ${ap.join(' · ')}`;
+      $('#auSum').dataset.filters = ap.join(' · ');
+    },
+    onRow: e => drawer({ title: e.action, sub: `${esc(evId(e))} · ${esc(fmtDate(String(e.at).slice(0, 16)))} ${esc(UI.tzLabel(e.tz))} · read-only`, wide: true,
+      body: `<dl class="kv" style="margin-bottom:16px"><dt>Event ID</dt><dd class="mono">${esc(evId(e))}</dd><dt>Timestamp</dt><dd>${esc(e.at)} ${esc(UI.tzLabel(e.tz))}</dd><dt>Actor</dt><dd>${esc(e.actor)}</dd><dt>Action</dt><dd>${esc(e.action)}</dd><dt>Entity</dt><dd>${esc(e.entity)}</dd><dt>Record</dt><dd>${esc(mask(e.record))} <span class="mono small muted">${esc(e.recordId)}</span></dd><dt>Scope</dt><dd>${esc(e.scope || 'System')}</dd><dt>Outcome</dt><dd>${badge(e.outcome)}</dd><dt>Reason</dt><dd>${esc(e.reason || '—')}</dd><dt>Source</dt><dd>${esc(e.source)}</dd><dt>Correlation</dt><dd class="mono">${esc(corr(e))}</dd></dl>
+        <h4 style="margin:0 0 8px">Before and after</h4>
+        ${e.changes.length ? `<div class="diff"><div class="h">Field</div><div class="h">Before</div><div class="h">After</div>${e.changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(mask(c[1]) || '(empty)')}</div><div class="new">${esc(mask(c[2]))}</div>`).join('')}</div>` : '<div class="muted">No field changes recorded for this event.</div>'}
+        <div class="small muted" style="margin-top:14px">Audit events cannot be edited or deleted. A correction is recorded as a new event.</div>` }),
   });
-  const x = $('#exp'); if (x) x.addEventListener('click', () => { audit('Audit log exported', 'Report', { id: 'audit', label: 'Audit log' }, [['Rows', '', String(db.audit.length)]]); UI.toast('Opening the audit report for a filtered export.'); setTimeout(() => { location.href = 'report.html?id=RPT-07'; }, 600); });
+  $('#aPreset').addEventListener('change', () => { const v = $('#aPreset').value; if (v === 'all') { $('#aFrom').value = ''; $('#aTo').value = ''; } else if (v) { $('#aFrom').value = back(+v === 1 ? 1 : +v); $('#aTo').value = today(); } t.redraw(); });
+  ['aFrom', 'aTo'].forEach(id => $('#' + id).addEventListener('change', () => { $('#aPreset').value = ''; const { from, to } = range(); if (from && to && to < from) { toast('The end date must be on or after the start date.', 'err'); $('#aTo').value = from; } t.redraw(); }));
+  t.redraw();
+  /* AUD-06: export the filtered rows directly; recorded in the audit log. */
+  function exp(kind) {
+    if (!UI.guard(OPT, 'view', 'audit export') || !UI.guard(AUD_EXP[0], AUD_EXP[1], 'audit export')) return;
+    const header = ['Event ID', 'Timestamp', 'Timezone', 'Actor', 'Action', 'Entity', 'Record', 'Record ID', 'Scope', 'Outcome', 'Reason', 'Source', 'Correlation', 'Before and after'];
+    const rows = current.map(e => [evId(e), e.at, UI.tzLabel(e.tz), e.actor, e.action, e.entity, mask(e.record), e.recordId, e.scope || 'System', e.outcome, e.reason || '', e.source || '', corr(e), e.changes.map(c => `${c[0]}: ${mask(c[1]) || '(empty)'} -> ${mask(c[2])}`).join(' | ')]);
+    const filt = $('#auSum').dataset.filters || 'None';
+    const meta = [['Audit log export'], [`Generated by: ${me().displayName} (${me().login})`], [`Generated at: ${fmtDate(nowStamp())} ${UI.tzLabel()}`], [`Scope: ${SC.all ? 'All companies' : SC.label}`], [`Filters used: ${filt}`], [`Rows: ${rows.length}`]];
+    const name = `Audit_log_${today()}`;
+    if (kind === 'xlsx') Kit.xlsx(name, header, rows, meta, 'Audit log'); else Kit.csv(name, header, rows, meta);
+    audit('Audit log exported', 'Audit', { id: 'audit', label: 'Audit log' }, [['Format', '', kind === 'xlsx' ? 'Excel (.xlsx)' : 'CSV'], ['Rows', '', String(rows.length)], ['Filters', '', filt], ['Scope', '', SC.all ? 'All companies' : SC.label]]);
+    toast(`${rows.length} events exported. The export is recorded in the audit log.`);
+    t.redraw();
+  }
+  if (canExport) { $('#expCsv').addEventListener('click', () => exp('csv')); $('#expXlsx').addEventListener('click', () => exp('xlsx')); }
 }
 </script>
 </body>

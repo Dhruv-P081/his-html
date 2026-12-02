@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=23fe09aeec">
-<script src="assets/icons.js?v=23fe09aeec"></script><script src="assets/data.js?v=23fe09aeec"></script><script src="assets/data-core.js?v=23fe09aeec"></script><script src="assets/data-settings.js?v=23fe09aeec"></script><script src="assets/i18n-ar.js?v=23fe09aeec"></script><script src="assets/i18n.js?v=23fe09aeec"></script><script src="assets/ui.js?v=23fe09aeec"></script><script src="assets/kit.js?v=23fe09aeec"></script>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script><script src="assets/kit.js?v=906551b404"></script>
 <style>
 .hm-grid { display: grid; gap: 14px; }
 .hm-tile { min-height: 0; padding: 16px 16px 14px; gap: 12px; }
@@ -57,126 +57,182 @@
 .hm-unfav:hover { background: var(--hover); color: var(--ink); }
 .hm-unfav .ico { width: 13px; height: 13px; }
 @media (max-width: 1100px) { .hm-row { grid-template-columns: minmax(0, 1fr) 104px 32px; } .hm-links { display: none; } }
+.hm-hero .hm-date { font-size: 12.5px; font-weight: 700; color: #9CD6FF; margin-bottom: 4px; }
+.hm-hero-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.hm-hbtn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 10px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: #fff; font: inherit; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+.hm-hbtn:hover { background: rgba(255,255,255,.16); }
+.hm-hbtn .ico { width: 15px; height: 15px; }
+#page a.hm-hbtn { color: #fff; }
+.hm-cards { margin-top: 16px; }
+.hm-cards .kv.tight dd { overflow-wrap: anywhere; }
+
+  .hm-feature { padding: 0; overflow: hidden; }
+  .hm-f-head { display: flex; align-items: center; gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+  .hm-f-head .tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; }
+  .hm-f-head b { display: block; font-size: 16px; }
+  .hm-f-head .grow span { font-size: 12.5px; color: var(--sub); }
+  .hm-f-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 22px; padding: 18px 20px 20px; }
+  .hm-f-label { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin-bottom: 8px; }
+  .hm-f-screens { display: flex; flex-direction: column; gap: 6px; }
+  .hm-f-screen { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--r-ctl, 10px); color: var(--ink); text-decoration: none; background: var(--card); transition: border-color .15s, background .15s; }
+  .hm-f-screen:hover, .hm-f-screen:focus-visible { border-color: var(--primary-light); background: var(--sel); }
+  .hm-f-screen .tile { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
+  .hm-f-screen b { flex: 1; font-size: 13px; font-weight: 700; }
 </style>
 </head>
 <body>
 <script>
-const { db, $, $$, icon, esc, session, me, permsFor, page, prefs, savePrefs, L, fmtDate, hasAnyAdmin } = UI;
+const { db, $, $$, icon, esc, session, me, page, prefs, savePrefs, L, fmtWhen, hasAnyAdmin } = UI;
 const s = session();
 if (page({ active: 'home.html', title: 'Home', body: '' })) {
   const u = me();
-  const perms = permsFor(u.id, s.ctx);
-  // HOM-01: only active modules with at least one permitted screen.
-  const mods = db.modules.filter(m => m.subs.some(sb => sb.opts.some(o => (perms[o.id] || []).includes('view') || (perms[o.id] || []).length)));
+  const can = UI.can, R = UI.R;
+  // HOM-01: active modules with at least one permitted screen (out-of-FRD modules: at least one viewable option).
+  const mods = UI.visibleModules().filter(m => (m.status || 'Active') === 'Active');
   const hr = new Date().getHours();
   const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-  const co = L.company(s.ctx.companyId), br = L.branch(s.ctx.branchId);
-  const favs = (prefs.favs || []).filter(id => mods.some(m => m.id === id));   // revalidated on use
+  const co = L.company(s.ctx.companyId) || {}, br = L.branch(s.ctx.branchId) || {};
   $('h1').closest('.page-head').remove();
-  const can = UI.can, R = UI.R, T = db.TODAY;
-  const dayTxt = new Date(T + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const quick = [
-    ['reception.reg.patient', 'add', 'user-plus', 'Register patient', 'reception/patients.html?new=1'],
-    ['appointments.book.slot', 'add', 'calendar-plus', 'Book appointment', 'appointments/book.html'],
-    ['reception.visit.opd', 'add', 'clipboard-list', 'New OPD visit', 'reception/opd.html'],
-    ['emr.consult.note', 'view', 'stethoscope', 'My patients', 'emr/index.html'],
-    ['nursing.ward.mar', 'view', 'syringe', 'Medication round', 'nursing/mar.html'],
-    ['lab.work.result', 'view', 'microscope', 'Result entry', 'lab/results.html'],
-    ['pharmacy.disp.op', 'view', 'pill', 'Prescription queue', 'pharmacy/opd-queue.html'],
-    ['incident.rep.new', 'add', 'triangle-alert', 'Report incident', 'incident/new.html'],
-    ['finance.bill.invoice', 'view', 'receipt-text', 'Patient billing', 'finance/billing.html'],
-    ['admin.security.users', 'view', 'users', 'Users', 'users.html'],
-  ].filter(q => can(q[0], q[1])).slice(0, 6);
-  const enc = db.encounters || [], beds = db.beds || [], ord = db.orders || [];
-  const glance = [
-    can('reception.visit.opd', 'view') && ['OPD visits today', enc.filter(e => e.type === 'OPD' && e.start.startsWith(T)).length, 'clipboard-list', 'reception/opd.html', enc.filter(e => e.type === 'OPD' && e.start.startsWith(T) && /Waiting|Checked in/.test(e.status)).length + ' waiting now'],
-    can('reception.beds', 'view') && ['Bed occupancy', Math.round(100 * beds.filter(b => b.status === 'Occupied').length / Math.max(1, beds.length)) + '%', 'bed-double', 'reception/beds.html', beds.filter(b => b.status === 'Vacant').length + ' vacant of ' + beds.length + ' beds'],
-    can('reception.er', 'view') && ['In emergency', enc.filter(e => e.type === 'ER' && e.status !== 'Discharged').length, 'siren', 'reception/er.html', enc.filter(e => e.type === 'ER' && e.status !== 'Discharged' && e.triage <= 2).length + ' at triage level 1-2'],
-    can('lab.orders', 'view') && ['Lab orders pending', ord.filter(o => o.type === 'lab' && !/Verified|Cancelled|Rejected/.test(o.status)).length, 'flask-conical', 'lab/orders.html', ord.filter(o => o.type === 'lab' && o.priority !== 'Routine' && !/Verified|Cancelled|Rejected/.test(o.status)).length + ' urgent'],
-    can('pharmacy.disp.op', 'view') && ['Prescriptions to verify', ord.filter(o => o.type === 'med' && o.status === 'Pending verification').length, 'pill', 'pharmacy/opd-queue.html'],
-    can('emr.consult.note', 'view') && ['Inpatients', enc.filter(e => e.type === 'IPD' && e.status !== 'Discharged').length, 'bed', 'emr/inpatient.html'],
-    can('finance.bill.invoice', 'view') && ['Unpaid invoices', (db.invoices || []).filter(i => i.status === 'Unpaid').length, 'receipt-text', 'finance/billing.html'],
-    can('admin.security.users', 'view') && ['Active users', db.users.filter(x => x.status === 'Active').length, 'users', 'users.html'],
-  ].filter(Boolean).slice(0, 4);
-  const GROUPS = [['Front office', ['reception', 'appointments']], ['Clinical care', ['emr', 'nursing']], ['Diagnostics and pharmacy', ['lab', 'radiology', 'pharmacy']], ['Quality and safety', ['incident']], ['Business operations', ['insurance', 'material', 'finance', 'hr']], ['Administration', ['admin']]];
+  const dayTxt = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const ctxs = UI.contextsFor(u.id);
+  const idle = UI.effectiveRule('idle_timeout', s.ctx.branchId);
+  const isAdminMod = m => m.frdScope !== false;
+  // Screens the user can open in a module (FRD pages), or options with view rights for modules outside this FRD.
+  const screensOf = (m) => isAdminMod(m)
+    ? UI.moduleScreens(m).reduce((a, g) => a.concat(g.opts.filter(o => o.nav !== false)), [])
+    : m.subs.reduce((a, sb) => a.concat(sb.opts.filter(o => can(o.id, 'view'))), []);
+  const totalScreens = mods.reduce((n, m) => n + screensOf(m).length, 0);
+  const adminScreens = UI.ADMIN_OPTS.filter(o => can(o, 'view')).length;
+  const local = u.authSource === 'Local';
+
   $('#page').innerHTML = `
-    <div class="hero">
+    <div class="hero hm-hero">
       <div class="row wrap" style="align-items:flex-start;gap:20px">
         <div class="grow">
-          <div style="font-size:12.5px;font-weight:700;color:#9CD6FF;margin-bottom:4px">${esc(dayTxt)}</div>
+          <div class="hm-date">${esc(dayTxt)}</div>
           <h1>${greet}, ${esc(u.displayName.split(' ').slice(0, 2).join(' '))}</h1>
-          <p>${esc(UI.rolesLabel(u.id, s.ctx))} · Tibbi Orbit Hospital Information System</p>
+          <p>${esc(UI.rolesLabel(u.id, s.ctx))} · ${esc(UI.brandName())} Hospital Information System</p>
           <div class="ctx-line">
-            <span>${icon('building-2')}${esc(co.name)}</span><span>${icon('hospital')}${esc(br.name)}</span><span>${icon('layers')}${esc(L.dName(s.ctx.deptId))}</span>
+            <span title="${esc(co.code || '')}">${icon('building-2')}${esc(co.name || '')}</span><span>${icon('hospital')}${esc(br.name || '')}</span><span>${icon('layers')}${esc(L.dName(s.ctx.deptId))}</span>
             ${s.ctx.clinicId ? `<span>${icon('stethoscope')}${esc(L.clName(s.ctx.clinicId))}</span>` : ''}
             <span>${icon('warehouse')}${s.ctx.warehouseId ? esc(L.wName(s.ctx.warehouseId)) : 'No warehouse'}</span>
           </div>
         </div>
-        ${quick.length ? `<div style="display:grid;grid-template-columns:repeat(${Math.min(3, quick.length)},minmax(0,1fr));gap:8px;min-width:min(480px,100%)">${quick.map(q => `<a href="${R(q[4])}" style="display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;font-weight:700;font-size:12.5px">${icon(q[2])}<span>${esc(q[3])}</span></a>`).join('')}</div>` : ''}
+        <div class="hm-hero-acts">
+          ${ctxs.length > 1 ? `<button class="hm-hbtn" id="hSwitch">${icon('arrow-right-left')}<span>Switch context</span></button>` : ''}
+          ${hasAnyAdmin() ? `<a class="hm-hbtn" href="${R('admin.html')}">${icon('shield-check')}<span>Administration</span></a>` : ''}
+          <button class="hm-hbtn" id="hPwd">${icon('key-round')}<span>Change password</span></button>
+        </div>
       </div>
     </div>
-    ${glance.length ? `<div class="grid g4" style="margin-top:16px">${glance.map(g => window.Kit ? Kit.kpi(g[0], g[1], { icon: g[2], href: R(g[3]), foot: g[4] || '' }) : '').join('')}</div>` : ''}
-    <div class="row wrap" style="margin:24px 0 12px;gap:12px">
-      <h2 style="font-size:17px;font-weight:800">Your modules</h2><span class="tag">${mods.length}</span>
+
+    <div class="grid g3 hm-cards">
+      <div class="card"><div class="card-head"><h3>${icon('map-pin')} Active context</h3>${ctxs.length > 1 ? `<div class="actions"><button class="btn sm" id="sw">${icon('arrow-right-left')} Switch</button></div>` : ''}</div><div class="card-pad">
+        <dl class="kv tight"><dt>Company</dt><dd>${esc(co.name || '')} <span class="mono small muted">${esc(co.code || '')}</span></dd><dt>Branch</dt><dd>${esc(br.name || '')}</dd><dt>Department</dt><dd>${esc(L.dName(s.ctx.deptId))}</dd>
+        ${s.ctx.clinicId ? `<dt>Clinic</dt><dd>${esc(L.clName(s.ctx.clinicId))}</dd>` : ''}<dt>Warehouse</dt><dd>${s.ctx.warehouseId ? esc(L.wName(s.ctx.warehouseId)) : '<span class="muted">None</span>'}</dd></dl></div></div>
+      <div class="card"><div class="card-head"><h3>${icon('shield-check')} My access here</h3></div><div class="card-pad">
+        <dl class="kv tight"><dt>Roles</dt><dd>${esc(UI.rolesLabel(u.id, s.ctx))}</dd><dt>Modules</dt><dd>${mods.length} · ${totalScreens} screen${totalScreens === 1 ? '' : 's'}</dd><dt>Administration</dt><dd>${adminScreens ? adminScreens + ' screen' + (adminScreens === 1 ? '' : 's') : '<span class="muted">No access</span>'}</dd><dt>Contexts</dt><dd>${ctxs.length} available</dd></dl></div></div>
+      <div class="card"><div class="card-head"><h3>${icon('user-round')} Account and security</h3></div><div class="card-pad">
+        <dl class="kv tight"><dt>Signed in</dt><dd>${esc(fmtWhen(s.at))}</dd><dt>Idle sign-out</dt><dd>${esc(idle.value)} minutes <span class="muted small">(${esc(idle.source)} rule)</span></dd><dt>Sign-in</dt><dd>${local ? 'Hospital account' : 'External identity provider'}</dd></dl>
+        <div class="row" style="margin-top:14px;gap:8px"><button class="btn sm" id="pwd2">${icon('key-round')} Change password</button><button class="btn sm ghost" id="prof">${icon('user')} My profile</button></div></div></div>
+    </div>
+
+    <div class="row wrap" style="margin:26px 0 12px;gap:12px">
+      <h2 style="font-size:17px;font-weight:800">Your modules</h2><span class="tag" id="modCount">${mods.length}</span>
       <div class="grow"></div>
-      <div class="search" style="width:300px">${icon('search')}<input class="input" id="q" placeholder="Search modules and screens" aria-label="Search modules"></div>
-      <div class="btn-group" role="group" aria-label="Layout"><button class="btn sm ${prefs.layout !== 'list' ? 'on' : ''}" data-l="tiles" aria-pressed="${prefs.layout !== 'list'}">${icon('layout-grid')} Tiles</button><button class="btn sm ${prefs.layout === 'list' ? 'on' : ''}" data-l="list" aria-pressed="${prefs.layout === 'list'}">${icon('list')} List</button></div>
+      <div class="search" style="width:300px">${icon('search')}<input class="input" id="q" placeholder="Search modules and screens" aria-label="Search modules and screens"></div>
+      <div class="btn-group" role="group" aria-label="Layout" ${mods.length <= 2 ? 'hidden' : ''}><button class="btn sm ${prefs.layout !== 'list' ? 'on' : ''}" data-l="tiles" aria-pressed="${prefs.layout !== 'list'}">${icon('layout-grid')} Tiles</button><button class="btn sm ${prefs.layout === 'list' ? 'on' : ''}" data-l="list" aria-pressed="${prefs.layout === 'list'}">${icon('list')} List</button></div>
     </div>
     <div id="favWrap"></div>
-    <div id="mods"></div>
-    <div class="grid g2" style="margin-top:22px">
-      <div class="card"><div class="card-head"><h3>${icon('clock')} Recent screens</h3></div><div class="card-pad list-rows" id="recent"></div></div>
-      <div class="card"><div class="card-head"><h3>${icon('shield-check')} Your access here</h3></div><div class="card-pad">
-        <dl class="kv"><dt>Roles</dt><dd>${esc(UI.rolesLabel(u.id, s.ctx))}</dd><dt>Signed in</dt><dd>${fmtDate(s.at)}</dd><dt>Idle sign-out</dt><dd>${esc(UI.effectiveRule('idle_timeout', s.ctx.branchId).value)} minutes (${esc(UI.effectiveRule('idle_timeout', s.ctx.branchId).source)} rule)</dd><dt>Contexts</dt><dd>${UI.contextsFor(u.id).length} available · <button class="link-btn" id="sw">Switch</button></dd></dl></div></div>
-    </div>`;
-  $('#sw').addEventListener('click', () => $('#ctxBtn').click());
-  const recent = (prefs.recent || []);
-  $('#recent').innerHTML = recent.length ? recent.slice(0, 5).map(r => `<div>${icon('history', 'mute')}<a class="grow" href="${esc(R(r.href))}"><b>${esc(r.title)}</b></a><span class="small muted">${fmtDate(r.at)}</span></div>`).join('') : `<div class="empty" style="padding:18px 0;border:0">${icon('history')}<b>No recent screens yet</b><span>The screens you open appear here for quick return.</span></div>`;
+    <div id="mods" aria-live="polite"></div>
+    <div class="card" style="margin-top:22px"><div class="card-head"><h3>${icon('clock')} Recent screens</h3><div class="actions"><span class="small muted">Only screens you can still open here</span></div></div><div class="card-pad list-rows" id="recent"></div></div>`;
 
-  function href(m) { return UI.R(m.home || ('module.html?m=' + m.id)); }
-  const groupOf = (m) => (GROUPS.find(g => g[1].includes(m.id)) || ['Other'])[0];
-  const screensOf = (m) => m.subs.reduce((a, sb) => a.concat(sb.opts.filter(o => (perms[o.id] || []).length && o.page && o.nav !== false)), []);
+  // Change password and profile live in the user menu (ui.js); open them from here as well.
+  const viaMenu = (a) => { const b = $('#meBtn'); if (!b) return; b.click(); setTimeout(() => { const x = document.querySelector('.menu [data-a="' + a + '"]'); x && x.click(); }, 0); };
+  const openPwd = () => (UI.openChangePassword ? UI.openChangePassword() : viaMenu('pwd'));
+  $('#hPwd').addEventListener('click', (e) => { e.stopPropagation(); openPwd(); });
+  $('#pwd2').addEventListener('click', (e) => { e.stopPropagation(); openPwd(); });
+  $('#prof').addEventListener('click', (e) => { e.stopPropagation(); UI.openMyProfile ? UI.openMyProfile() : viaMenu('profile'); });
+  [$('#sw'), $('#hSwitch')].forEach(b => b && b.addEventListener('click', () => $('#ctxBtn').click()));
+
+  /* Conveniences: recents are kept per user and re-checked against the current permissions before display. */
+  function recentAllowed(r) {
+    const [path, qs] = String(r.href || '').split('#')[0].split('?');
+    if (path === 'home.html') return true;
+    if (path === 'admin.html') return hasAnyAdmin();
+    if (path === 'module.html') { const id = new URLSearchParams(qs || '').get('m'); return mods.some(m => m.id === id); }
+    for (const m of db.modules) for (const sb of m.subs) for (const o of sb.opts) if (o.page === path) return (m.status || 'Active') === 'Active' && can(o.id, 'view');
+    return false;   // default deny
+  }
+  const recent = (prefs.recent || []).filter(recentAllowed);
+  $('#recent').innerHTML = recent.length ? recent.slice(0, 6).map(r => `<div>${icon('history', 'mute')}<a class="grow" href="${esc(R(r.href))}"><b>${esc(r.title)}</b></a><span class="small muted">${esc(fmtWhen(r.at))}</span></div>`).join('')
+    : `<div class="empty" style="padding:18px 0;border:0">${icon('history')}<b>No recent screens yet</b><span>The screens you open appear here for a quick return.</span></div>`;
+
+  function href(m) { return R(m.home || ('module.html?m=' + m.id)); }
   const isFav = (m) => (prefs.favs || []).includes(m.id);
-  const star = (m, cls) => `<button class="${cls} ${isFav(m) ? 'on' : ''}" data-fav="${m.id}" aria-label="${isFav(m) ? 'Remove from' : 'Add to'} favourites" title="${isFav(m) ? 'Remove from' : 'Add to'} favourites">${icon('star')}</button>`;
+  const star = (m, cls) => `<button class="${cls} ${isFav(m) ? 'on' : ''}" data-fav="${m.id}" aria-pressed="${isFav(m)}" aria-label="${isFav(m) ? 'Remove ' + esc(m.name) + ' from' : 'Add ' + esc(m.name) + ' to'} favourites" title="${isFav(m) ? 'Remove from' : 'Add to'} favourites">${icon('star')}</button>`;
   const plural = (n) => n + ' screen' + (n === 1 ? '' : 's');
+  const kindOf = (m) => m.sow ? 'SOW V4 ' + m.sow : '';
   function tile(m) {
     const n = screensOf(m).length;
-    return `<a class="mod hm-tile" href="${href(m)}">${star(m, 'fav')}<span class="tile ${m.tile}">${icon(m.icon)}</span><div class="hm-t-body"><b>${esc(m.name)}</b><span class="hm-desc">${esc(m.desc)}</span></div><div class="hm-t-foot"><span title="${esc(groupOf(m))}">${esc(groupOf(m))}</span><span class="tag">${plural(n)}</span></div></a>`;
+    return `<a class="mod hm-tile" href="${href(m)}">${star(m, 'fav')}<span class="tile ${m.tile}">${icon(m.icon)}</span><div class="hm-t-body"><b>${esc(m.name)}</b><span class="hm-desc">${esc(m.desc)}</span></div><div class="hm-t-foot"><span>${esc(kindOf(m))}</span><span class="tag">${plural(n)}</span></div></a>`;
   }
   function listRow(m) {
     const sc = screensOf(m);
+    const chips = isAdminMod(m) ? sc.slice(0, 6).map(o => `<a class="chip" href="${R(o.page)}">${icon(o.icon || m.icon)}${esc(o.name)}</a>`).join('') : `<span class="chip">${icon('info')}Screens are specified in the module's own FRD</span>`;
     return `<div class="hm-row" role="listitem"><a class="hm-main" href="${href(m)}"><span class="tile ${m.tile}">${icon(m.icon)}</span><span class="hm-name"><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></span></a>
-      <span class="hm-links">${sc.slice(0, 6).map(o => `<a class="chip" href="${R(o.page)}">${icon(o.icon || m.icon)}${esc(o.name)}</a>`).join('')}</span>
+      <span class="hm-links">${chips}</span>
       <a class="hm-n" href="${href(m)}" title="Open ${esc(m.name)}">${plural(sc.length)}${icon('chevron-right')}</a>${star(m, 'icon-btn hm-star')}</div>`;
   }
-  // Tiles: pick the column count that leaves the fewest empty cells, and fill any gap with a search tile.
   function tileGrid(list) {
     const w = $('#mods').clientWidth || 1200, maxC = Math.max(2, Math.floor((w + 14) / (236 + 14)));
     const gapOf = (c) => (c - list.length % c) % c;
     let cols = maxC;
-    if (maxC > 3 && gapOf(maxC - 1) <= gapOf(maxC) - 2) cols = maxC - 1;   // avoid a nearly empty last row
+    if (maxC > 3 && gapOf(maxC - 1) <= gapOf(maxC) - 2) cols = maxC - 1;
     let best = gapOf(cols);
     if (list.length < cols) { cols = Math.max(list.length, 2); best = 0; }
-    const fill = best ? `<button class="hm-fill" id="hmFind" style="grid-column:span ${best}">${icon('search')}<b>Looking for a screen?</b><span>Search every screen you can open, or a patient by name, MRN or Civil ID.</span><span class="kbd">⌘K</span></button>` : '';
+    const fill = best ? `<button class="hm-fill" id="hmFind" style="grid-column:span ${best}">${icon('search')}<b>Looking for a screen?</b><span>Search every screen you can open in this context.</span><span class="kbd">⌘K</span></button>` : '';
     return `<div class="hm-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${list.map(tile).join('')}${fill}</div>`;
   }
-  function listView(list, grouped) {
-    const sec = (title, ms) => `<div class="hm-sec"><span>${esc(title)}</span><span class="tag">${ms.length}</span></div>${ms.map(listRow).join('')}`;
-    const body = grouped ? GROUPS.map(([g, ids]) => { const ms = list.filter(m => ids.includes(m.id)); return ms.length ? sec(g, ms) : ''; }).join('') : list.map(listRow).join('');
-    return `<div class="card hm-list" role="list">${body}</div>`;
+  /* Few modules (this FRD demo has one): show each module with its screens directly, grouped like its menu. */
+  function featureView(list) {
+    return list.map(m => {
+      const groups = UI.moduleScreens(m).map(g => ({ sub: g.sub, opts: g.opts.filter(o => o.nav !== false) })).filter(g => g.opts.length);
+      return `<div class="card hm-feature">
+        <div class="hm-f-head"><span class="tile ${m.tile}">${icon(m.icon)}</span><div class="grow"><b>${esc(m.name)}</b><span>${esc(m.desc)}${m.sow ? ' · SOW V4 ' + esc(m.sow) : ''}</span></div>${star(m, 'icon-btn hm-star')}<a class="btn sm" href="${href(m)}">${icon('layout-dashboard')} Overview</a></div>
+        <div class="hm-f-groups">${groups.map(g => `<div class="hm-f-group"><div class="hm-f-label">${esc(g.sub.name)}</div><div class="hm-f-screens">${g.opts.map(o => `<a class="hm-f-screen" href="${R(o.page)}"><span class="tile ${m.tile}">${icon(o.icon || m.icon)}</span><b>${esc(o.name)}</b>${icon('chevron-right', 'mute')}</a>`).join('')}</div></div>`).join('')}</div>
+      </div>`;
+    }).join('');
+  }
+  function listView(list) { return `<div class="card hm-list" role="list">${list.map(listRow).join('')}</div>`; }
+
+  /* HOM-07: a loading failure is not the same as "no access". Add ?fail=modules to see it once. */
+  let failOnce = UI.param('fail') === 'modules';
+  function loadModules() {
+    if (failOnce) { failOnce = false; throw new Error('Module service did not respond'); }
+    return mods;
+  }
+  function showLoadError() {
+    const ref = 'ERR-' + String(Date.now()).slice(-6);
+    $('#favWrap').innerHTML = '';
+    $('#mods').innerHTML = `<div class="card empty" role="alert">${icon('cloud-off')}<b>Modules could not be loaded</b><span>This is a temporary problem and does not change your access. Try again, or contact the IT Helpdesk if it continues.</span>
+      <div style="margin-top:12px"><button class="btn sm primary" id="retry">${icon('refresh-cw')} Retry</button></div><div class="small mute" style="margin-top:10px">Reference ${ref}</div></div>`;
+    $('#retry').addEventListener('click', draw);
   }
   function draw() {
+    let all;
+    try { all = loadModules(); } catch (e) { showLoadError(); return; }
     const q = $('#q').value.trim().toLowerCase();       // HOM-03 case-insensitive
-    const list = mods.filter(m => (m.name + ' ' + m.desc + ' ' + m.subs.map(sb => sb.opts.map(o => o.name).join(' ')).join(' ')).toLowerCase().includes(q));
-    const favList = mods.filter(isFav);
-    $('#favWrap').innerHTML = !q && favList.length ? `<div class="hm-favs"><span class="hm-fav-l">${icon('star')} Favourites</span>${favList.map(m => `<a class="hm-fav" href="${href(m)}"><span class="tile ${m.tile}">${icon(m.icon)}</span>${esc(m.name)}<button class="hm-unfav" data-fav="${m.id}" aria-label="Remove ${esc(m.name)} from favourites" title="Remove from favourites">${icon('x')}</button></a>`).join('')}</div>` : '';
-    if (!mods.length) {   // HOM-07
-      $('#mods').innerHTML = `<div class="card empty">${icon('lock')}<b>No modules are available in this context</b><span>Your assignment exists but has no usable permissions. Contact your access administrator.</span></div>`;
+    const list = all.filter(m => (m.name + ' ' + m.desc + ' ' + screensOf(m).map(o => o.name).join(' ')).toLowerCase().includes(q));
+    const favList = all.filter(isFav);
+    $('#favWrap').innerHTML = !q && favList.length ? `<div class="hm-favs"><span class="hm-fav-l">${icon('star')} Favourites</span>${favList.map(m => `<a class="hm-fav" href="${href(m)}"><span class="tile ${m.tile}">${icon(m.icon)}</span>${esc(m.name)}<button class="hm-unfav" data-fav="${m.id}" aria-label="Remove ${esc(m.name)} from favourites" title="Remove from favourites">${icon('x')}</button></a>`).join('')}</div>`
+      : (!q && all.length ? `<div class="hm-favs"><span class="hm-fav-l">${icon('star')} Favourites</span><span class="small muted">Star a module to pin it here.</span></div>` : '');
+    if (!all.length) {   // HOM-07 no authorized modules
+      $('#mods').innerHTML = `<div class="card empty">${icon('lock')}<b>No modules are available in this context</b><span>Your assignment exists but gives no screen permissions here. ${ctxs.length > 1 ? 'Switch to another context, or contact' : 'Contact'} your access administrator.</span></div>`;
     } else if (!list.length) {
       $('#mods').innerHTML = `<div class="card empty">${icon('search')}<b>No module matches "${esc(q)}"</b><button class="btn sm" id="clr" style="margin-top:10px">Clear search</button></div>`;
-      $('#clr').addEventListener('click', () => { $('#q').value = ''; draw(); });
-    } else if (prefs.layout === 'list') $('#mods').innerHTML = listView(list, !q && list.length >= 5);
-    else $('#mods').innerHTML = tileGrid(list);
+      $('#clr').addEventListener('click', () => { $('#q').value = ''; draw(); $('#q').focus(); });
+    } else $('#mods').innerHTML = list.length <= 2 && !q ? featureView(list) : prefs.layout === 'list' ? listView(list) : tileGrid(list);
     $$('[data-fav]').forEach(b => b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const id = b.dataset.fav; prefs.favs = (prefs.favs || []).includes(id) ? prefs.favs.filter(x => x !== id) : (prefs.favs || []).concat(id); savePrefs(); draw(); }));
     const f = $('#hmFind'); if (f) f.addEventListener('click', () => UI.openPalette());
   }

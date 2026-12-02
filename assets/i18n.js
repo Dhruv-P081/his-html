@@ -17,7 +17,7 @@
  */
 (function () {
   const LANG_KEY = 'orbit.lang';
-  const DB_KEY = 'orbit.proto.db.v2';
+  const DB_KEY = 'orbit.frd13.db.v1';
   const AR = window.I18N_AR || {};
 
   function config() {

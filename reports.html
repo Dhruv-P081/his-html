@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reports · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=23fe09aeec">
-<script src="assets/icons.js?v=23fe09aeec"></script><script src="assets/data.js?v=23fe09aeec"></script><script src="assets/data-core.js?v=23fe09aeec"></script><script src="assets/data-settings.js?v=23fe09aeec"></script><script src="assets/i18n-ar.js?v=23fe09aeec"></script><script src="assets/i18n.js?v=23fe09aeec"></script><script src="assets/ui.js?v=23fe09aeec"></script>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
 <style>
 #page .rp-row { color: var(--ink); align-items: flex-start; padding: 12px 18px; }
 .rp-row .tile { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; color: var(--primary); flex: none; }
@@ -23,15 +23,20 @@
 <script>
 const { db, $, icon, esc, page } = UI;
 if (page({ active: 'reports.html', opt: 'admin.reports.view', title: 'Administration Reports', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Reports']],
-  subtitle: 'Access to each report and to export is separately permitted. Values show effective access at the selected as-of time.', body: '' })) {
+  subtitle: 'Access to each report and to its export is separately permitted. Configuration reports show current-state data; historical reconstruction is not available in this prototype. Event reports filter by date range.', body: '' })) {
+  const SC = UI.scopeFor('admin.reports.view', 'view');
+  /* 12-G1: hide reports the user may not open when the catalogue has a per-report permission. */
+  const viewable = r => { const o = 'admin.reports.' + r.id.toLowerCase().replace('-', ''); return !UI.optionById(o) || UI.can(o, 'view'); };
+  const canExp = UI.can('admin.reports.view', 'print');
   $('#page').innerHTML = `<div class="banner info" style="margin-bottom:16px">${icon('info')}<span>Scope to be confirmed: SOW V4 lists 10 administration reports. All 13 from the requirements are shown here.</span></div>
+    <div class="banner info" style="margin-bottom:16px">${icon('shield')}<span>Report rows, totals and lookups are limited to your scope: <b>${esc(SC.all ? 'All companies' : SC.label)}</b>. ${canExp ? 'You may export (CSV, Excel, Print/PDF); every view and export is audited.' : 'Your role may view reports but not export them.'}</span></div>
     <div class="grid g2" id="rgroups"></div>`;
   const GROUPS = [['Access and permissions', 'key-round', ['RPT-03', 'RPT-04', 'RPT-05', 'RPT-08', 'RPT-15']], ['Organization and masters', 'building-2', ['RPT-01', 'RPT-02', 'RPT-14']],
     ['Activity and audit', 'history', ['RPT-06', 'RPT-07', 'RPT-16']], ['People and profiles', 'users', ['RPT-12', 'RPT-13']]];
   const known = GROUPS.reduce((a, g) => a.concat(g[2]), []), other = db.reports.filter(r => !known.includes(r.id)).map(r => r.id);
   if (other.length) GROUPS.push(['Other reports', 'file-text', other]);
-  $('#rgroups').innerHTML = GROUPS.map(([g, ic, ids]) => { const rs = ids.map(id => db.reports.find(r => r.id === id)).filter(Boolean); return rs.length ? `<div class="card"><div class="card-head"><h3>${icon(ic)} ${esc(g)}</h3><div class="actions"><span class="tag">${rs.length}</span></div></div>
-    <div>${rs.map(r => `<a class="qitem rp-row" href="report.html?id=${r.id}"><span class="tile t-sky">${icon(r.icon)}</span><div class="grow" style="min-width:0"><b>${esc(r.name)}</b><div class="small muted rp-p">${esc(r.purpose)}</div><div class="xs muted rp-f">${icon('filter')} ${esc(r.filters)}</div></div><span class="req-ref">${r.id}</span>${icon('chevron-right', 'mute')}</a>`).join('')}</div></div>` : ''; }).join('');
+  $('#rgroups').innerHTML = GROUPS.map(([g, ic, ids]) => { const rs = ids.map(id => db.reports.find(r => r.id === id)).filter(Boolean).filter(viewable); return rs.length ? `<div class="card"><div class="card-head"><h3>${icon(ic)} ${esc(g)}</h3><div class="actions"><span class="tag">${rs.length}</span></div></div>
+    <div>${rs.map(r => `<a class="qitem rp-row" href="report.html?id=${r.id}"><span class="tile t-sky">${icon(r.icon)}</span><div class="grow" style="min-width:0"><b>${esc(r.name)}</b><div class="small muted rp-p">${esc(r.purpose)}</div><div class="xs muted rp-f">${icon('filter')} ${esc(r.filters)}</div></div><span class="tag">${['RPT-06', 'RPT-07', 'RPT-16'].includes(r.id) ? 'Date range' : 'Current state'}</span><span class="req-ref">${r.id}</span>${icon('chevron-right', 'mute')}</a>`).join('')}</div></div>` : ''; }).join('');
 }
 </script>
 </body>

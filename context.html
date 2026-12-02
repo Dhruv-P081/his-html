@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Choose where you work · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=23fe09aeec">
-<script src="assets/icons.js?v=23fe09aeec"></script><script src="assets/data.js?v=23fe09aeec"></script><script src="assets/data-core.js?v=23fe09aeec"></script><script src="assets/data-settings.js?v=23fe09aeec"></script><script src="assets/i18n-ar.js?v=23fe09aeec"></script><script src="assets/i18n.js?v=23fe09aeec"></script><script src="assets/ui.js?v=23fe09aeec"></script>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
 </head>
 <body>
 <div class="auth">
@@ -23,31 +23,44 @@ const { $, icon, esc, session, setSession, me, contextPicker, contextsFor, ctxKe
 /* Brand logo and name from Administration > App Settings. */
 document.querySelectorAll('.auth-art .brand img').forEach(i => { i.src = UI.brandLogo(); });
 document.querySelectorAll('.auth-art .brand b').forEach(b => { b.textContent = UI.brandName(); });
-const s = session();
-if (!s) location.replace('login.html');
-const u = me();
-const q = new URLSearchParams(location.search);
-const ctxs = contextsFor(u.id);
-if (!ctxs.length) { UI.clearSession(); location.replace('login.html?ended=1'); }
-// MAP-12: preselect the valid default; if it is not valid any more, prompt and flag it.
-const def = s.defaultCtx && ctxs.some(c => ctxKey(c) === ctxKey(s.defaultCtx)) ? s.defaultCtx : null;
-const defBroken = s.defaultCtx && !def;
-let picked = null;
-$('#card').innerHTML = `<div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>
-  <h2>Hello, ${esc(u.displayName.split(' ').slice(0, 2).join(' '))}</h2>
-  <p class="sub">${ctxs.length === 1 ? 'You can work in one context. Check it and continue.' : `You can work in ${ctxs.length} contexts. Choose one to continue.`}</p>
-  ${q.get('invalid') ? `<div class="banner warn" style="margin-bottom:14px">${icon('triangle-alert')}<span>Your previous context is no longer valid (access changed or a record was deactivated). Choose another one.</span></div>` : ''}
-  ${defBroken ? `<div class="banner warn" style="margin-bottom:14px">${icon('triangle-alert')}<span>Your default context is inactive, expired or revoked. It has been flagged for your administrator.</span></div>` : ''}
-  <div id="host"></div>
-  <div class="stack" style="margin-top:18px"><button class="btn primary" id="go" disabled>Continue</button><button class="btn ghost" id="out">${icon('log-out')} Sign out</button></div>`;
-$('#host').appendChild(contextPicker(u.id, def || {}, c => { picked = c; $('#go').disabled = !c; }));
-$('#go').addEventListener('click', () => {
-  s.ctx = picked; setSession(s);
-  audit('Context selected', 'Session', { id: u.id, label: u.login }, [['Context', '', tupleText(picked, true)]]);
-  const nx = q.get('next');
-  location.href = nx && /^[a-z0-9_\-\/]+\.html(\?[^#]*)?$/i.test(nx) ? nx : 'home.html';   // same-site pages only
-});
-$('#out').addEventListener('click', () => { UI.clearSession(); location.href = 'login.html?out=1'; });
+(function () {
+  const s = session();
+  if (!s) { location.replace('login.html'); return; }
+  const why = UI.sessionProblem(s);             // LOG-07: idle, revoked or ended sessions cannot be reused
+  if (why) { UI.endSession(why); return; }
+  const u = me();
+  if (!u || !UI.userUsable(u).ok) { UI.clearSession(); location.replace('login.html?ended=1'); return; }
+  const q = new URLSearchParams(location.search);
+  const ctxs = contextsFor(u.id);
+  if (!ctxs.length) {                           // HOM-06: no valid context left, so the session ends
+    audit('Session ended', 'Session', { id: u.id, label: u.login }, [], { reason: 'No valid context remains' });
+    UI.clearSession(); location.replace('login.html?ended=1'); return;
+  }
+  // MAP-12: preselect the valid default; if it is not valid any more, prompt and flag it.
+  const def = s.defaultCtx && ctxs.some(c => ctxKey(c) === ctxKey(s.defaultCtx)) ? s.defaultCtx : null;
+  const defBroken = s.defaultCtx && !def;
+  let picked = null;
+  $('#card').innerHTML = `<div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+    <h2>Hello, ${esc(u.displayName.split(' ').slice(0, 2).join(' '))}</h2>
+    <p class="sub">${ctxs.length === 1 ? 'You can work in one context. Check it and continue.' : `You can work in ${ctxs.length} contexts. Choose one to continue.`}</p>
+    ${q.get('invalid') ? `<div class="banner warn" style="margin-bottom:14px" role="alert">${icon('triangle-alert')}<span>Your previous context is no longer valid (access changed or a record was deactivated). Choose another one.</span></div>` : ''}
+    ${defBroken ? `<div class="banner warn" style="margin-bottom:14px">${icon('triangle-alert')}<span>Your default context is inactive, expired or revoked. It has been flagged for your administrator.</span></div>` : ''}
+    <div id="host"></div>
+    <div class="stack" style="margin-top:18px"><button class="btn primary" id="go" disabled>Continue</button><button class="btn ghost" id="out">${icon('log-out')} Sign out</button></div>`;
+  $('#host').appendChild(contextPicker(u.id, def || {}, c => { picked = c; $('#go').disabled = !c; }));
+  $('#go').addEventListener('click', () => {
+    // Re-check at the moment of choosing: access may have changed while the page was open.
+    if (!picked || !contextsFor(u.id).some(c => ctxKey(c) === ctxKey(picked))) { location.replace('context.html?invalid=1'); return; }
+    const cur = session(); cur.ctx = picked; setSession(cur);
+    audit('Context selected', 'Session', { id: u.id, label: u.login }, [['Context', '', tupleText(picked, true)]]);
+    const nx = q.get('next');
+    location.href = nx && /^[a-z0-9_\-\/]+\.html(\?[^#]*)?$/i.test(nx) ? nx : 'home.html';   // same-site pages only
+  });
+  $('#out').addEventListener('click', () => {
+    audit('Logout', 'Session', { id: u.id, label: u.login }, [], { reason: 'Signed out before choosing a context' });
+    UI.clearSession(); location.href = 'login.html?out=1';
+  });
+})();
 </script>
 </body>
 </html>

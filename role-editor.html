@@ -4,140 +4,395 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Role editor · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=23fe09aeec">
-<script src="assets/icons.js?v=23fe09aeec"></script><script src="assets/data.js?v=23fe09aeec"></script><script src="assets/data-core.js?v=23fe09aeec"></script><script src="assets/data-settings.js?v=23fe09aeec"></script><script src="assets/i18n-ar.js?v=23fe09aeec"></script><script src="assets/i18n.js?v=23fe09aeec"></script><script src="assets/ui.js?v=23fe09aeec"></script>
+<link rel="stylesheet" href="assets/styles.css?v=906551b404">
+<script src="assets/icons.js?v=906551b404"></script><script src="assets/data.js?v=906551b404"></script><script src="assets/data-core.js?v=906551b404"></script><script src="assets/data-settings.js?v=906551b404"></script><script src="assets/i18n-ar.js?v=906551b404"></script><script src="assets/i18n.js?v=906551b404"></script><script src="assets/ui.js?v=906551b404"></script>
+<style>
+.re-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 22px; }
+.re-meta .k { font-size: 11.5px; color: var(--mute); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.re-meta .v { font-weight: 700; margin-top: 3px; }
+.re-stamp { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.chg-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--raised); }
+.chg-card + .chg-card { margin-top: 10px; }
+.chg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tree-row.k-grp .tree-name > span:first-of-type { font-weight: 700; color: var(--sub); }
+.tree-row.k-grp { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+.lvl-tag { font-size: 10px; font-weight: 800; color: var(--mute); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; text-transform: uppercase; letter-spacing: .04em; }
+.mc-ico { display: inline-flex; vertical-align: middle; margin-inline-start: 3px; opacity: .8; }
+.mc-ico svg { width: 12px; height: 12px; }
+@media (max-width: 900px) { .re-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
 </head>
 <body>
 <script>
-const { db, save, $, $$, icon, esc, page, can, badge, L, toast, audit, me, nowStamp, confirm, session, permsFor, historyDrawer } = UI;
+const { db, save, $, $$, icon, esc, page, can, badge, L, toast, audit, me, confirm, session, permsFor, historyDrawer, drawer, field, showErrors } = UI;
 const OPT = 'admin.security.roles';
+const clone = x => JSON.parse(JSON.stringify(x));
 /* Opened without an id (for example from the screen map): show the first editable role. */
-const role = L.role(UI.param('id')) || db.roles.find(r => !r.protected) || db.roles[0];
-const readOnly = !can(OPT, 'edit') || role.protected;
+const roleId = (L.role(UI.param('id')) || db.roles.find(r => !r.protected) || db.roles[0]).id;
+let role = L.role(roleId);
+const refresh = () => { role = L.role(roleId); return role; };   // keepsAdmin and decideChange replace db lists
+let v0 = role.version || 1;                                     // ADM-04: version when the editor opened
+
+/* ADM-07 / ROL-09: organizational scope. System roles are maintained only by System-level administrators;
+ * company roles only by administrators whose scope covers the whole owning company. Admin Access alone is never global. */
+const viewScope = UI.scopeFor(OPT, 'view'), editScope = UI.scopeFor(OPT, 'edit');
+const visibleRole = role.scope === 'System' || viewScope.company(role.companyId);
+const editInScope = role.scope === 'System' ? editScope.all : editScope.wholeCompany(role.companyId);
+const readOnly = !can(OPT, 'edit') || role.protected || !editInScope;
+const canAudit = can('admin.reports.audit', 'view') || can('admin.security.users', 'admin') || can('admin.org.company', 'admin');
 const KEYS = db.ACTION_KEYS;
-// ROL-03 grant authority: Admin Access on Role Master grants everything; otherwise only what the editor holds in this context.
-const mine = permsFor(session().userId, session().ctx);
-const fullAuthority = can(OPT, 'admin');
-const mayGrant = (opt, act) => fullAuthority || (mine[opt] || []).includes(act);
-const work = JSON.parse(JSON.stringify(role.perms || {}));
-const open = new Set(db.modules.map(m => m.id).slice(0, 0));
-if (page({ active: 'roles.html', opt: OPT, title: role.name, crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Roles', 'roles.html'], [role.code]],
-  subtitle: `<span class="mono">${esc(role.code)}</span> · ${role.scope} role${role.companyId ? ' · ' + esc(L.cName(role.companyId)) : ''} · version ${role.version} ${badge(role.status)} ${role.protected ? '<span class="tag">Protected: restricted editing</span>' : ''}`,
-  actions: `<button class="btn ghost" id="hist">${icon('history')} History</button>${readOnly ? '' : `<button class="btn" id="reset">${icon('undo-2')} Discard changes</button><button class="btn primary" id="save" disabled>${icon('check')} Save permissions</button>`}`,
-  body: `<div class="grid g4" style="margin-bottom:16px">
+
+/* ROL-03 grant authority. A System-level Role Master administrator may grant any right. Anyone else may grant only
+ * rights they hold in the current context; privileged rights (Approve, Admin Access and the security screens) also
+ * need the separately designated grant authority (Admin Access on Role Master). */
+const mine = session() && session().ctx ? permsFor(session().userId, session().ctx) : {};
+const sysAuthority = UI.scopeFor(OPT, 'admin').all;
+const grantAuthority = can(OPT, 'admin');
+const isPriv = (opt, act) => act === 'admin' || act === 'approve' || opt.indexOf('admin.security.') === 0;
+const mayGrant = (opt, act) => sysAuthority || ((mine[opt] || []).includes(act) && (!isPriv(opt, act) || grantAuthority));
+
+/* ROL-09: what Admin Access means on each option (documented admin functions). */
+const ADMIN_FUNCS = {
+  'admin.security.users': 'reset password, unlock, block and unblock, disable and reactivate, revoke sessions, change login or user type',
+  'admin.security.roles': 'grant authority for privileged rights (Approve, Admin Access and security screens)',
+  'admin.org.company': 'company-level maintenance: create companies, deactivate companies and branches',
+  'admin.masters.dept': 'deactivate and reactivate departments',
+  'admin.masters.wh': 'deactivate and reactivate warehouses',
+};
+const adminFuncs = id => ADMIN_FUNCS[id] || 'set up and deactivate the master records of this screen';
+
+/* ROL-07: module > submodule > sub-submodule > screen. Sub-submodules group the screens of a submodule; permission
+ * identifiers stay on the screens, so grouping never changes what a role grants. */
+const GROUPS = {
+  'reception.front': [['Registration', ['reception.reg.patient', 'reception.reg.merge']], ['Visits', ['reception.visit.opd', 'reception.er']]],
+  'emr.consult': [['Clinical notes', ['emr.consult.note', 'emr.summary']], ['Orders and prescriptions', ['emr.consult.orders', 'emr.consult.rx', 'emr.referral']]],
+  'nursing.ward': [['Assessment and charting', ['nursing.assess', 'nursing.ward.vitals', 'nursing.notes']], ['Medication and orders', ['nursing.orders', 'nursing.ward.mar', 'nursing.consume']], ['Shift and discharge', ['nursing.ward.handover', 'nursing.discharge']]],
+  'lab.work': [['Samples', ['lab.work.sample', 'lab.accession']], ['Results', ['lab.orders', 'lab.work.result', 'lab.out', 'lab.critical']]],
+  'pharmacy.disp': [['Prescriptions', ['pharmacy.disp.op', 'pharmacy.ipd', 'pharmacy.verify']], ['Sales and returns', ['pharmacy.sale', 'pharmacy.disp.ret']], ['Stock and controlled drugs', ['pharmacy.cd', 'pharmacy.stock']]],
+  'material.proc': [['Ordering', ['material.pr', 'material.po']], ['Receiving and returns', ['material.grn', 'material.match', 'material.returns']]],
+  'material.stock': [['Requests and issues', ['material.stock.req', 'material.stock.issue']], ['Stock control', ['material.count', 'material.stock.view']]],
+  'finance.bill': [['Billing', ['finance.bill.invoice', 'finance.schemes']], ['Collections', ['finance.bill.receipt', 'finance.ar']]],
+  'finance.gl': [['Journals and posting', ['finance.journal', 'finance.posting', 'finance.ap']], ['Closing and statements', ['finance.close', 'finance.statements', 'finance.costcenter']]],
+  'hr.emp': [['Employee records', ['hr.emp.master', 'hr.cred']], ['Time and attendance', ['hr.roster', 'hr.attendance', 'hr.emp.leave']]],
+  'admin.security': [['Roles and users', ['admin.security.roles', 'admin.security.users']], ['Access', ['admin.security.mapping']]],
+};
+const NODES = new Map();
+function buildTree() {
+  return db.modules.map(m => {
+    const mn = { id: m.id, name: m.name, kind: 'mod', ref: m, kids: [] };
+    m.subs.forEach(s => {
+      const sn = { id: s.id, name: s.name, kind: 'sub', ref: s, kids: [] };
+      const used = new Set();
+      (GROUPS[s.id] || []).forEach(([name, ids], i) => {
+        const opts = ids.map(id => s.opts.find(o => o.id === id)).filter(Boolean);
+        if (!opts.length) return;
+        opts.forEach(o => used.add(o.id));
+        const gn = { id: s.id + '#g' + i, name, kind: 'grp', kids: opts.map(o => ({ id: o.id, name: o.name, kind: 'opt', ref: o, kids: [] })) };
+        sn.kids.push(gn);
+      });
+      s.opts.filter(o => !used.has(o.id)).forEach(o => sn.kids.push({ id: o.id, name: o.name, kind: 'opt', ref: o, kids: [] }));
+      mn.kids.push(sn);
+    });
+    return mn;
+  });
+}
+const TREE = buildTree();
+(function index(list) { list.forEach(n => { NODES.set(n.id, n); index(n.kids); }); })(TREE);
+const leaves = n => n.kind === 'opt' ? [n.ref] : n.kids.flatMap(leaves);
+const LVL_NAME = { mod: 'Module', sub: 'Submodule', grp: 'Sub-submodule' };
+
+const work = clone(role.perms || {});
+const open = new Set();
+const pendingOfRole = () => UI.pendingFor(c => (c.ops || []).some(op => op.list === 'roles' && op.id === roleId));
+const decidedOfRole = () => (db.pendingChanges || []).filter(c => c.status !== 'Pending approval' && (c.ops || []).some(op => op.list === 'roles' && op.id === roleId)).slice(0, 3);
+
+if (!visibleRole) location.replace('access-denied.html?from=' + encodeURIComponent('Role Master'));
+else if (page({ active: 'roles.html', opt: OPT, title: role.name, crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Roles', 'roles.html'], [role.code]],
+  subtitle: `<span class="mono">${esc(role.code)}</span> · ${role.scope} role${role.companyId ? ' · ' + esc(L.cName(role.companyId)) : ''} · version <span id="verTxt">${role.version || 1}</span> ${badge(role.status)} ${role.protected ? '<span class="tag">Protected: restricted editing</span>' : ''}`,
+  actions: `${canAudit ? `<button class="btn ghost" id="hist">${icon('history')} History</button>` : ''}${readOnly ? '' : `<button class="btn" id="details">${icon('pencil')} Edit details</button><button class="btn" id="reset">${icon('undo-2')} Discard changes</button><button class="btn primary" id="save" disabled>${icon('check')} Save permissions</button>`}`,
+  body: `<div class="card card-pad" style="margin-bottom:16px" id="metaCard"></div>
+  <div id="pending"></div>
+  <div class="grid g4" style="margin-bottom:16px">
     <div class="card stat"><span class="tile t-sky">${icon('users')}</span><div><b id="sUsers"></b><span>Users affected on save</span></div></div>
     <div class="card stat"><span class="tile t-mint">${icon('layout-grid')}</span><div><b id="sScreens"></b><span>Screens covered</span></div></div>
     <div class="card stat"><span class="tile t-lilac">${icon('check')}</span><div><b id="sActs"></b><span>Action flags</span></div></div>
     <div class="card stat"><span class="tile t-rose">${icon('triangle-alert')}</span><div><b id="sConf"></b><span>Dependency conflicts</span></div></div></div>
   <div id="conflicts"></div>
-  ${readOnly ? `<div class="banner info" style="margin-bottom:14px">${icon('lock')}<span>${role.protected ? 'This is a system-protected role. Editing is restricted.' : 'You can view this role but not change it.'}</span></div>` : ''}
-  <div class="card"><div class="filters"><div class="search grow" style="max-width:320px">${icon('search')}<input class="input" id="q" placeholder="Search module or screen"></div>
+  ${readOnly ? `<div class="banner info" style="margin-bottom:14px">${icon('lock')}<span>${role.protected ? 'This is a system-protected role. Editing is restricted.' : !can(OPT, 'edit') ? 'You can view this role but not change it.' : role.scope === 'System' ? 'System roles can be changed only by a System-level administrator.' : 'This company role is outside your administrative scope. You can view it but not change it.'}</span></div>` : ''}
+  ${!readOnly && !sysAuthority ? `<div class="banner info" style="margin-bottom:14px">${icon('shield')}<span>You can grant only rights you hold in your current context.${grantAuthority ? '' : ' Privileged rights (Approve, Admin Access and security screens) need the designated grant authority.'} Cells you cannot grant are disabled.</span></div>` : ''}
+  <div class="card"><div class="filters"><div class="search grow" style="max-width:320px">${icon('search')}<input class="input" id="q" placeholder="Search module, submodule or screen" aria-label="Search the permission tree"></div>
     <button class="btn sm" id="expand">${icon('chevron-down')} Expand all</button><button class="btn sm" id="collapse">${icon('chevron-right')} Collapse all</button>
     <div class="grow"></div><div class="legend"><span>☑ Cover = include · ☐ Uncover = exclude · ▣ partly covered</span><span class="na">—</span> not supported</div></div>
     <div class="table-wrap"><div class="tree" id="tree"></div></div></div>
-  <div class="small muted" style="margin-top:10px">Add, Edit, Cancel, Print, Verify, Approve and Admin Access need View. Verify and Approve are enforced at the service layer. Admin Access grants only the documented admin functions of that screen within the assignment scope. New catalog screens start uncovered.</div>` })) {
+  <div class="small muted" style="margin-top:10px">Add, Edit, Cancel, Print, Verify, Approve and Admin Access need View. Verify and Approve are separate rights; on screens that support them the checker must be a different user from the maker (${icon('users')}). Admin Access grants only the documented admin functions of that screen within the assignment scope (hover the cell). New catalogue screens start uncovered, also on copied roles. <span class="req-ref">ROL-02 · ROL-07 · ROL-08 · ROL-09 · ROL-10 · ROL-11</span></div>` })) {
 
-  const users = new Set(db.assignments.filter(a => a.roleId === role.id && a.status === 'Active').map(a => a.userId));
-  $('#sUsers').textContent = users.size;
-  const optsOf = node => node.opts ? node.opts : node.subs ? node.subs.flatMap(optsOf) : [];
+  const activeAssign = () => db.assignments.filter(a => a.roleId === roleId && a.status === 'Active');
+  const users = () => new Set(activeAssign().map(a => a.userId));
+  $('#sUsers').textContent = users().size;
+
+  function meta() {
+    $('#metaCard').innerHTML = `<div class="re-meta">
+      <div><div class="k">Role code</div><div class="v mono">${esc(role.code)}</div></div>
+      <div><div class="k">Ownership scope</div><div class="v">${role.scope}${role.companyId ? ' · ' + esc(L.cName(role.companyId)) : ''}</div></div>
+      <div><div class="k">Administrative reach</div><div class="v">${esc(UI.adminLevel(role))}${role.privileged ? ' · <span class="tag">Privileged</span>' : ''}</div></div>
+      <div><div class="k">Business owner</div><div class="v">${esc(role.owner || '—')}</div></div>
+      <div style="grid-column:1/-1"><div class="k">Description</div><div class="v" style="font-weight:500">${esc(role.description || 'No description')}</div></div></div>
+      <div class="re-stamp small muted">${UI.createdLine(role)} <span class="req-ref">8-F1 · ROL-01</span></div>`;
+  }
+
+  /* ---------- Maker-checker (FIX-D): pending requests and the Approve / Reject panel ---------- */
+  function pendingPanel() {
+    const pend = pendingOfRole(), done = decidedOfRole();
+    if (!pend.length && !done.length) { $('#pending').innerHTML = ''; return; }
+    const card = (c, live) => {
+      const mineReq = c.requestedById === (me() || {}).id;
+      return `<div class="chg-card"><div class="chg-head"><b>${esc(c.no)}</b> ${badge(c.status === 'Pending approval' ? 'Scheduled' : c.status === 'Approved' ? 'Active' : 'Denied', c.status)}<span class="small muted">${esc(c.type || 'Change')} · requested by ${esc(c.requestedBy)} on ${UI.fmtWhen(c.requestedAt)}</span><div class="grow"></div>
+        ${live && UI.canDecide(c) ? `<button class="btn sm danger" data-rej="${c.id}">${icon('x')} Reject</button><button class="btn sm primary" data-app="${c.id}">${icon('check')} Approve and apply</button>` : ''}</div>
+        ${c.reason ? `<div class="small" style="margin-top:6px">Reason: ${esc(c.reason)}</div>` : ''}
+        ${c.summary && c.summary.length ? `<div class="diff" style="margin-top:8px"><div class="h">Item</div><div class="h">Before</div><div class="h">After</div>${c.summary.map(x => `<div>${esc(x[0])}</div><div class="old">${esc(x[1] || 'none')}</div><div class="new">${esc(x[2] || 'none')}</div>`).join('')}</div>` : ''}
+        ${live && !UI.canDecide(c) ? `<div class="small muted" style="margin-top:8px">${icon('info')} ${mineReq ? 'You submitted this request. Another administrator with Approve on Role Master must decide it; requesters cannot approve their own changes.' : 'Waiting for an administrator with Approve on Role Master.'}</div>` : ''}
+        ${!live ? `<div class="small muted" style="margin-top:6px">${esc(c.status)} by ${esc(c.decidedBy || '')} on ${UI.fmtWhen(c.decidedAt)}${c.decisionReason ? ' · ' + esc(c.decisionReason) : ''}</div>` : ''}</div>`;
+    };
+    $('#pending').innerHTML = `<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>${icon('shield-check')} Changes awaiting approval</h3><span class="req-ref">FRD 11 · ROL-03 · ROL-04</span></div><div class="card-pad">
+      ${pend.length ? pend.map(c => card(c, true)).join('') : `<div class="small muted">No pending requests for this role.</div>`}
+      ${done.length ? `<div class="small muted" style="margin:14px 0 8px;font-weight:700">Recent decisions</div>${done.map(c => card(c, false)).join('')}` : ''}</div></div>`;
+    $$('[data-app]').forEach(b => b.addEventListener('click', () => decide(b.dataset.app, true)));
+    $$('[data-rej]').forEach(b => b.addEventListener('click', () => decide(b.dataset.rej, false)));
+  }
+  function decide(id, approve) {
+    const c = (db.pendingChanges || []).find(x => x.id === id); if (!c) return;
+    const changedSince = approve && c.baseVersion && c.baseVersion !== (role.version || 1);
+    confirm({ title: `${approve ? 'Approve' : 'Reject'} ${c.no}?`, tone: approve ? 'primary' : 'danger', icon: approve ? 'shield-check' : 'x',
+      body: approve ? 'The change is applied now and takes effect on the next protected request of every affected user, including active sessions.' : 'The request is closed. Nothing is changed.',
+      impact: approve ? [`${users().size} users, ${activeAssign().length} assignments affected`].concat(changedSince ? ['<b>The role changed after this request was made.</b> Reject it and ask for a new request if the change no longer fits.'] : []) : null,
+      reason: true, confirm: approve ? 'Approve and apply' : 'Reject request',
+      onConfirm: (reason) => {
+        if (!UI.guard(OPT, 'approve', 'role permission change')) return;
+        if (UI.simulatedFailure()) { UI.failure('The decision was not saved.', () => decide(id, approve)); return; }
+        if (!UI.decideChange(id, approve, reason)) { refresh(); pendingPanel(); return; }
+        refresh();
+        if (approve) {
+          UI.stampEdit(role); save();
+          audit('Role permissions changed', 'Role', { id: role.id, label: role.code }, c.summary, { reason: `Approved ${c.no} (requested by ${c.requestedBy}): ${reason}` });
+          v0 = role.version; Object.keys(work).forEach(k => delete work[k]); Object.assign(work, clone(role.perms));
+          $('#verTxt').textContent = role.version;
+        }
+        toast(approve ? `${c.no} approved and applied.` : `${c.no} rejected.`);
+        meta(); pendingPanel(); draw();
+      } });
+  }
+
   function state(node) {   // 'all' | 'some' | 'none'
-    const o = node.opts || node.subs ? optsOf(node) : [node];
+    const o = leaves(node);
     const n = o.filter(x => (work[x.id] || []).length).length;
     return n === 0 ? 'none' : n === o.length ? 'all' : 'some';
   }
   function conflicts() { return Object.entries(work).filter(([o, a]) => a.length && !a.includes('view')).map(([o]) => o); }
-  function dirty() { return JSON.stringify(work) !== JSON.stringify(role.perms); }
+  function dirty() { return JSON.stringify(work) !== JSON.stringify(role.perms || {}); }
   function stats() {
     $('#sScreens').textContent = Object.values(work).filter(a => a.length).length;
     $('#sActs').textContent = Object.values(work).reduce((s, a) => s + a.length, 0);
+    $('#sUsers').textContent = users().size;
     const c = conflicts(); $('#sConf').textContent = c.length;
-    $('#conflicts').innerHTML = c.length ? `<div class="banner err" style="margin-bottom:14px">${icon('circle-alert')}<div class="grow"><b>Fix before saving:</b> ${c.map(o => esc(UI.optionById(o).name)).join(', ')} ${c.length > 1 ? 'have' : 'has'} actions without View. Every action needs View.</div><button class="btn sm" id="fixAll">Add View</button></div>` : '';
+    $('#conflicts').innerHTML = c.length ? `<div class="banner err" style="margin-bottom:14px">${icon('circle-alert')}<div class="grow"><b>Fix before saving:</b> ${c.map(o => esc((UI.optionById(o) || { name: o }).name)).join(', ')} ${c.length > 1 ? 'have' : 'has'} actions without View. Every action needs View.</div>${readOnly ? '' : '<button class="btn sm" id="fixAll">Add View</button>'}</div>` : '';
     const f = $('#fixAll'); if (f) f.addEventListener('click', () => { c.forEach(o => work[o].unshift('view')); draw(); });
     const sv = $('#save'); if (sv) sv.disabled = !dirty() || c.length > 0;
+  }
+  function cellTitle(o, k, allowed) {
+    if (!allowed) return 'Beyond your grant authority';
+    if (k === 'admin') return 'Admin Access: ' + adminFuncs(o.id) + ', within the assignment scope only';
+    if (k === 'approve' || k === 'verify') return db.ACTIONS[k] + ': the checker must be a different user from the maker';
+    if (k === 'cancel') return 'Cancel: business cancellation with a reason, never deletion of history';
+    return db.ACTIONS[k];
   }
   function cellHtml(o, k) {
     if (!o.acts.includes(k)) return `<div class="tree-cell"><span class="na" title="Not supported on this screen">—</span></div>`;
     const on = (work[o.id] || []).includes(k); const allowed = mayGrant(o.id, k);
-    return `<div class="tree-cell"><input type="checkbox" class="tri" data-o="${o.id}" data-k="${k}" ${on ? 'checked' : ''} ${readOnly || (!allowed && !on) ? 'disabled' : ''} title="${!allowed ? 'Beyond your grant authority' : db.ACTIONS[k]}" aria-label="${esc(o.name)}: ${db.ACTIONS[k]}"></div>`;
+    return `<div class="tree-cell"><input type="checkbox" class="tri" data-o="${o.id}" data-k="${k}" ${on ? 'checked' : ''} ${readOnly || (!allowed && !on) ? 'disabled' : ''} title="${esc(cellTitle(o, k, allowed))}" aria-label="${esc(o.name)}: ${db.ACTIONS[k]}"></div>`;
   }
-  function nodeRow(node, lvl, kind) {
-    const s = state(node); const id = node.id; const hasKids = kind !== 'opt';
-    const box = `<input type="checkbox" class="tri" data-cover="${id}" data-kind="${kind}" ${s === 'all' ? 'checked' : ''} ${readOnly ? 'disabled' : ''} aria-label="Cover ${esc(node.name)}">`;
-    return `<div class="tree-row" data-row="${id}"><div class="tree-name" style="--lvl:${lvl}"><button class="tg ${hasKids ? '' : 'leaf'}" data-tg="${id}" aria-label="Expand">${icon(open.has(id) ? 'chevron-down' : (document.dir === 'rtl' ? 'chevron-left' : 'chevron-right'))}</button>${box}
-      ${kind === 'mod' ? `<span class="tile ${node.tile}" style="width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--primary)">${icon(node.icon)}</span><b class="lvl0">${esc(node.name)}</b>` : kind === 'sub' ? `<b>${esc(node.name)}</b>` : `<span>${esc(node.name)}${node.warehouse ? ' <span class="tag">warehouse</span>' : ''}</span>`}
-      ${hasKids ? `<span class="small muted">${optsOf(node).filter(o => (work[o.id] || []).length).length}/${optsOf(node).length}</span>` : ''}</div>
-      ${kind === 'opt' ? KEYS.map(k => cellHtml(node, k)).join('') : KEYS.map(() => '<div></div>').join('')}</div>`;
+  function nodeRow(node, lvl) {
+    const s = state(node); const id = node.id; const kind = node.kind; const hasKids = kind !== 'opt';
+    const box = `<input type="checkbox" class="tri" data-cover="${esc(id)}" ${s === 'all' ? 'checked' : ''} ${readOnly ? 'disabled' : ''} aria-label="Cover ${esc(node.name)}">`;
+    const lf = hasKids ? leaves(node) : [];
+    const label = kind === 'mod' ? `<span class="tile ${node.ref.tile}" style="width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--primary)">${icon(node.ref.icon)}</span><b class="lvl0">${esc(node.name)}</b>`
+      : kind === 'sub' ? `<b>${esc(node.name)}</b>`
+      : kind === 'grp' ? `<span>${esc(node.name)}</span><span class="lvl-tag">Sub-submodule</span>`
+      : `<span>${esc(node.name)}${node.ref.warehouse ? ' <span class="tag">warehouse</span>' : ''}</span>`;
+    return `<div class="tree-row k-${kind}" data-row="${esc(id)}"><div class="tree-name" style="--lvl:${lvl}"><button class="tg ${hasKids ? '' : 'leaf'}" data-tg="${esc(id)}" aria-label="${open.has(id) ? 'Collapse' : 'Expand'} ${esc(node.name)}" ${hasKids ? `aria-expanded="${open.has(id)}"` : 'tabindex="-1"'}>${icon(open.has(id) ? 'chevron-down' : (document.dir === 'rtl' ? 'chevron-left' : 'chevron-right'))}</button>${box}
+      ${label}
+      ${hasKids ? `<span class="small muted">${lf.filter(o => (work[o.id] || []).length).length}/${lf.length}</span>` : ''}</div>
+      ${kind === 'opt' ? KEYS.map(k => cellHtml(node.ref, k)).join('') : KEYS.map(() => '<div></div>').join('')}</div>`;
   }
   function draw() {
     const q = $('#q').value.trim().toLowerCase();
-    const head = `<div class="tree-row head"><div>Module · submodule · screen</div>${KEYS.map(k => `<div>${esc(db.ACTIONS[k])}</div>`).join('')}</div>`;
+    const head = `<div class="tree-row head"><div>Module · submodule · sub-submodule · screen</div>${KEYS.map(k => `<div title="${k === 'verify' || k === 'approve' ? 'Maker and checker must be different users' : ''}">${esc(db.ACTIONS[k])}${k === 'verify' || k === 'approve' ? `<span class="mc-ico">${icon('users')}</span>` : ''}</div>`).join('')}</div>`;
+    const matches = n => n.name.toLowerCase().includes(q) || n.kids.some(matches);
     let html = head;
-    db.modules.forEach(m => {
-      const match = !q || m.name.toLowerCase().includes(q) || optsOf(m).some(o => o.name.toLowerCase().includes(q));
-      if (!match) return;
-      html += nodeRow(m, 0, 'mod');
-      if (!open.has(m.id) && !q) return;
-      m.subs.forEach(s => {
-        const sm = !q || m.name.toLowerCase().includes(q) || s.opts.some(o => o.name.toLowerCase().includes(q)); if (!sm) return;
-        html += nodeRow(s, 1, 'sub');
-        if (!open.has(s.id) && !q) return;
-        s.opts.filter(o => !q || o.name.toLowerCase().includes(q) || m.name.toLowerCase().includes(q)).forEach(o => html += nodeRow(o, 2, 'opt'));
-      });
-    });
+    const walk = (n, lvl, parentMatched) => {
+      const selfMatch = !q || parentMatched || n.name.toLowerCase().includes(q);
+      if (q && !selfMatch && !matches(n)) return;
+      html += nodeRow(n, lvl);
+      if (n.kind === 'opt') return;
+      if (!q && !open.has(n.id)) return;
+      n.kids.forEach(k => walk(k, lvl + 1, q && n.name.toLowerCase().includes(q) ? true : parentMatched));
+    };
+    TREE.forEach(m => walk(m, 0, false));
     $('#tree').innerHTML = html;
-    $$('[data-cover]').forEach(cb => { const n = findNode(cb.dataset.cover); cb.indeterminate = state(n) === 'some'; });
+    $$('[data-cover]').forEach(cb => { cb.indeterminate = state(NODES.get(cb.dataset.cover)) === 'some'; });
     $$('[data-tg]').forEach(b => b.addEventListener('click', () => { const id = b.dataset.tg; open.has(id) ? open.delete(id) : open.add(id); draw(); }));
     $$('[data-o]').forEach(cb => cb.addEventListener('change', () => {
       const o = cb.dataset.o, k = cb.dataset.k; const a = new Set(work[o] || []);
+      if (cb.checked && !mayGrant(o, k)) { cb.checked = false; toast('Beyond your grant authority.', 'err'); return; }
       cb.checked ? a.add(k) : a.delete(k);
-      if (cb.checked && k !== 'view' && !a.has('view')) { a.add('view'); toast('View added: every action needs View.'); }
+      if (cb.checked && k !== 'view' && !a.has('view')) { if (mayGrant(o, 'view')) { a.add('view'); toast('View added: every action needs View.'); } }
       if (!cb.checked && k === 'view' && a.size) { toast('View removed. The other actions on this screen now conflict.', 'err'); }
       work[o] = KEYS.filter(x => a.has(x)); if (!work[o].length) delete work[o];
       draw();
     }));
-    $$('[data-cover]').forEach(cb => cb.addEventListener('change', (e) => {
-      const node = findNode(cb.dataset.cover); const s = state(node); const opts = optsOf(node.opts || node.subs ? node : { opts: [node] });
-      const list = node.acts ? [node] : opts;
+    $$('[data-cover]').forEach(cb => cb.addEventListener('change', () => {
+      const node = NODES.get(cb.dataset.cover); const s = state(node); const list = leaves(node);
       if (s !== 'none') {   // Uncover: removes all descendant access (ROL-07)
         const n = list.filter(o => (work[o.id] || []).length).length;
         const go = () => { list.forEach(o => delete work[o.id]); draw(); };
-        if (n > 1) { cb.checked = s === 'all'; confirm({ title: `Uncover ${node.name}?`, body: `This removes all access below it.`, impact: [`${n} screens lose all their action flags`], confirm: 'Uncover', onConfirm: go }); } else go();
+        if (n > 1) { cb.checked = s === 'all'; cb.indeterminate = s === 'some'; confirm({ title: `Uncover ${node.name}?`, body: `This removes all access below this ${(LVL_NAME[node.kind] || 'node').toLowerCase()}.`, impact: [`${n} screens lose all their action flags`], confirm: 'Uncover', onConfirm: go }); } else go();
         return;
       }
       cb.checked = false;   // Cover: never silently grant everything; preview first (ROL-07, ROL-10)
-      if (node.acts) { if (mayGrant(node.id, 'view')) { work[node.id] = ['view']; draw(); } else toast('Beyond your grant authority.', 'err'); return; }
+      if (node.kind === 'opt') { if (mayGrant(node.id, 'view')) { work[node.id] = ['view']; draw(); } else toast('Beyond your grant authority.', 'err'); return; }
       bulk(node, list);
     }));
     stats();
   }
-  function findNode(id) { for (const m of db.modules) { if (m.id === id) return m; for (const s of m.subs) { if (s.id === id) return s; for (const o of s.opts) if (o.id === id) return o; } } }
   function bulk(node, list) {
+    let rows = [];
     confirm({ title: `Cover ${node.name}`, tone: 'primary', icon: 'list-tree', wide: true, confirm: 'Apply to selected screens',
-      body: 'Choose which actions to grant. Only supported actions within your grant authority are applied. Nothing is granted silently.',
-      extra: `<div class="chips" style="margin:14px 0">${KEYS.map(k => `<label class="chip"><input type="checkbox" data-bk="${k}" ${k === 'view' ? 'checked' : ''}> ${db.ACTIONS[k]}</label>`).join('')}</div><div id="bprev" class="impact"></div>`,
+      body: `Choose which actions to grant on the ${list.length} screens below this ${(LVL_NAME[node.kind] || 'node').toLowerCase()}. Only supported actions within your grant authority are applied. Nothing is granted silently.`,
+      extra: `<div class="chips" style="margin:14px 0">${KEYS.map(k => `<label class="chip"><input type="checkbox" data-bk="${k}" ${k === 'view' ? 'checked' : ''}> ${db.ACTIONS[k]}</label>`).join('')}</div><div id="bprev" class="impact" style="max-height:260px;overflow:auto"></div>`,
       onMount: (el) => { const upd = () => { const ks = $$('[data-bk]', el).filter(c => c.checked).map(c => c.dataset.bk); if (ks.some(k => k !== 'view') && !ks.includes('view')) { $('[data-bk=view]', el).checked = true; ks.push('view'); }
-        const rows = list.map(o => [o, ks.filter(k => o.acts.includes(k) && mayGrant(o.id, k))]); el._rows = rows;
-        $('#bprev', el).innerHTML = `<b>Preview: ${rows.filter(r => r[1].length).length} of ${list.length} screens</b><ul>${rows.map(r => `<li>${esc(r[0].name)}: ${r[1].length ? r[1].map(k => db.ACTIONS[k]).join(', ') : '<span class="muted">nothing (not supported or beyond authority)</span>'}</li>`).join('')}</ul>`; };
-        $$('[data-bk]', el).forEach(c => c.addEventListener('change', upd)); upd(); window._bulkEl = el; },
-      onConfirm: () => { window._bulkEl._rows.forEach(([o, ks]) => { if (ks.length) work[o.id] = KEYS.filter(k => new Set((work[o.id] || []).concat(ks)).has(k)); }); open.add(node.id); if (node.subs) node.subs.forEach(s => open.add(s.id)); draw(); } });
+        rows = list.map(o => [o, ks.filter(k => o.acts.includes(k) && mayGrant(o.id, k))]);
+        $('#bprev', el).innerHTML = `<b>Preview: ${rows.filter(r => r[1].length).length} of ${list.length} screens</b><ul>${rows.map(r => `<li>${esc(r[0].name)}: ${r[1].length ? r[1].map(k => db.ACTIONS[k]).join(', ') : '<span class="muted">nothing (not supported or beyond your authority)</span>'}</li>`).join('')}</ul>`; };
+        $$('[data-bk]', el).forEach(c => c.addEventListener('change', upd)); upd(); },
+      onConfirm: () => { rows.forEach(([o, ks]) => { if (ks.length) work[o.id] = KEYS.filter(k => new Set((work[o.id] || []).concat(ks)).has(k)); });
+        const openAll = n => { if (n.kind !== 'opt') { open.add(n.id); n.kids.forEach(openAll); } }; openAll(node); draw(); } });
   }
   $('#q').addEventListener('input', draw);
-  $('#expand').addEventListener('click', () => { db.modules.forEach(m => { open.add(m.id); m.subs.forEach(s => open.add(s.id)); }); draw(); });
+  $('#expand').addEventListener('click', () => { NODES.forEach(n => { if (n.kind !== 'opt') open.add(n.id); }); draw(); });
   $('#collapse').addEventListener('click', () => { open.clear(); draw(); });
-  $('#hist').addEventListener('click', () => historyDrawer(role.id, role.code));
-  const rs = $('#reset'); if (rs) rs.addEventListener('click', () => { Object.keys(work).forEach(k => delete work[k]); Object.assign(work, JSON.parse(JSON.stringify(role.perms))); draw(); });
+  const hb = $('#hist'); if (hb) hb.addEventListener('click', () => historyDrawer(role.id, role.code));
+  window.addEventListener('beforeunload', (e) => { if (!readOnly && dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+  const rs = $('#reset'); if (rs) rs.addEventListener('click', () => { if (!dirty()) return; confirm({ title: 'Discard unsaved permission changes?', tone: 'warn', confirm: 'Discard changes', body: 'The matrix returns to the saved permissions of this role.', onConfirm: () => { Object.keys(work).forEach(k => delete work[k]); Object.assign(work, clone(role.perms || {})); draw(); } }); });
+
+  /* ---------- Save permissions: direct, or a maker-checker request when approval is required ---------- */
+  function diff() {
+    const changes = []; const all = new Set(Object.keys(work).concat(Object.keys(role.perms || {})));
+    all.forEach(o => { const a = ((role.perms || {})[o] || []).map(k => db.ACTIONS[k]).join(', '), b = (work[o] || []).map(k => db.ACTIONS[k]).join(', '); if (a !== b) changes.push([(UI.optionById(o) || { name: o }).name, a || 'none', b || 'none']); });
+    return changes;
+  }
+  function commit(reason, changes, btn) {
+    if (!UI.guard(OPT, 'edit', 'role permissions')) return;
+    const stale = UI.staleCheck('roles', roleId, v0); if (stale) { toast(stale, 'err'); return; }
+    if (pendingOfRole().length) { toast(`${pendingOfRole()[0].no} is waiting for approval. Approve or reject it before making another change.`, 'err'); return; }
+    const next = clone(work);
+    // ROL-03: revalidate grant authority on every added right.
+    const beyond = Object.entries(next).flatMap(([o, acts]) => acts.filter(k => !((role.perms || {})[o] || []).includes(k) && !mayGrant(o, k)).map(k => (UI.optionById(o) || { name: o }).name + ': ' + db.ACTIONS[k]));
+    if (beyond.length) { toast('Beyond your grant authority: ' + beyond.slice(0, 3).join('; '), 'err'); return; }
+    const removesAdmin = Object.keys(role.perms || {}).some(o => ((role.perms || {})[o] || []).some(k => !(next[o] || []).includes(k)));
+    if (removesAdmin && !UI.keepsAdmin(d => { d.roles.find(r => r.id === roleId).perms = clone(next); })) { refresh(); toast(UI.LAST_ADMIN_MSG, 'err'); return; }
+    refresh();
+    if (btn) btn.disabled = true;
+    if (UI.simulatedFailure()) { if (btn) btn.disabled = false; UI.failure('The role permissions were not saved.', () => commit(reason, changes, btn)); return; }
+    if (UI.approvalRequired()) {
+      const req = UI.requestChange({ type: 'Role permissions', opt: OPT, entity: 'Role', label: role.code, summary: changes, reason, ops: [{ list: 'roles', id: roleId, patch: { perms: next } }] });
+      req.baseVersion = role.version || 1; req.roleId = roleId; save();
+      audit('Role permission change requested', 'Role', { id: role.id, label: role.code }, changes, { reason: req.no + ': ' + reason });
+      toast(`Submitted ${req.no} for approval. Nothing changes until another administrator approves it.`);
+      Object.keys(work).forEach(k => delete work[k]); Object.assign(work, clone(role.perms || {}));
+      pendingPanel(); draw(); return;
+    }
+    role.perms = next; UI.stampEdit(role); save(); v0 = role.version;
+    audit('Role permissions changed', 'Role', { id: role.id, label: role.code }, changes, { reason });
+    toast(`Saved. ${changes.length} screen${changes.length === 1 ? '' : 's'} changed.`);
+    $('#verTxt').textContent = role.version; meta(); draw();
+  }
   const sv = $('#save'); if (sv) sv.addEventListener('click', () => {
-    const changes = []; const all = new Set(Object.keys(work).concat(Object.keys(role.perms)));
-    all.forEach(o => { const a = (role.perms[o] || []).join(', '), b = (work[o] || []).join(', '); if (a !== b) changes.push([UI.optionById(o).name, a, b]); });
-    confirm({ title: 'Save role permissions?', tone: 'primary', icon: 'shield-check', wide: true, confirm: 'Save and apply',
-      body: `New permissions and revocations apply to the next protected request of every affected user, including active sessions.`,
-      extra: `<div class="impact"><b>${users.size} users, ${db.assignments.filter(a => a.roleId === role.id && a.status === 'Active').length} assignments affected</b></div><div class="diff" style="margin-top:12px"><div class="h">Screen</div><div class="h">Before</div><div class="h">After</div>${changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1] || 'none')}</div><div class="new">${esc(c[2] || 'none')}</div>`).join('')}</div>`,
-      reason: true,
-      onConfirm: (reason) => { role.perms = JSON.parse(JSON.stringify(work)); role.version++; role.updatedAt = nowStamp(); role.updatedBy = me().displayName; save();
-        audit('Role permissions changed', 'Role', { id: role.id, label: role.code }, changes.map(c => [c[0], c[1], c[2] || 'none']), { reason }); toast(`Saved. ${changes.length} screens changed.`); draw(); } });
+    if (!UI.guard(OPT, 'edit', 'role permissions')) return;
+    const changes = diff(); const appr = UI.approvalRequired();
+    confirm({ title: appr ? 'Submit permission change for approval?' : 'Save role permissions?', tone: 'primary', icon: 'shield-check', wide: true, confirm: appr ? 'Submit for approval' : 'Save and apply',
+      body: appr ? 'Administrative change approval is on for this entity. The change is saved as a request and has no effect until a different administrator with Approve on Role Master approves it.' : 'New permissions and revocations apply to the next protected request of every affected user, including active sessions.',
+      extra: `<div class="impact"><b>${users().size} users, ${activeAssign().length} assignments affected</b></div><div class="diff" style="margin-top:12px"><div class="h">Screen</div><div class="h">Before</div><div class="h">After</div>${changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1])}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>`,
+      reason: true, onConfirm: (reason) => commit(reason, changes, sv) });
   });
-  open.add(db.modules.find(m => Object.keys(work).some(o => o.startsWith(m.id + '.'))) ? db.modules.find(m => Object.keys(work).some(o => o.startsWith(m.id + '.'))).id : 'admin');
-  draw();
+
+  /* ---------- Edit role details (8-F1, ROL-01). Code and ownership scope are fixed once created. ---------- */
+  const db0 = $('#details'); if (db0) db0.addEventListener('click', () => {
+    const ver = role.version || 1;
+    drawer({ title: 'Edit role details', sub: `<span class="mono">${esc(role.code)}</span> · ${UI.createdLine(role)}`,
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="form-grid">
+        ${field({ id: 'eCode', label: 'Role code', value: role.code, readonly: true, hint: 'Fixed once the role exists.' })}
+        ${field({ id: 'eScope', label: 'Ownership scope', value: role.scope + (role.companyId ? ' · ' + L.cName(role.companyId) : ''), readonly: true })}
+        ${field({ id: 'eName', label: 'Role name', req: true, max: 150, value: role.name })}
+        ${field({ id: 'eOwner', label: 'Business owner', max: 150, value: role.owner || '' })}
+        ${field({ id: 'eDesc', label: 'Description', type: 'textarea', full: true, max: 1000, value: role.description || '' })}
+        <div class="full card card-pad" style="background:var(--soft)"><b>Privileged settings</b><div class="small muted" style="margin:4px 0 10px">Administrative reach decides which companies and branches the role's admin rights cover. ${sysAuthority ? (UI.approvalRequired() ? 'Changes here go to an independent approver.' : '') : 'Only a System-level administrator can change these.'}</div><div class="form-grid">
+          ${field({ id: 'eLvl', label: 'Administrative reach', type: 'select', placeholder: false, value: UI.adminLevel(role), options: [['Branch', 'Branch (assignment branch only)'], ['Company', 'Company (all branches of the assignment company)']].concat(role.scope === 'System' ? [['System', 'System (every company)']] : []), disabled: !sysAuthority })}
+          <div class="field"><label>Privileged role</label><label class="check" style="margin-top:8px"><input type="checkbox" id="ePriv" ${role.privileged ? 'checked' : ''} ${sysAuthority ? '' : 'disabled'}> Needs the designated grant authority to assign</label></div></div></div>
+        <div class="full field" id="eReasonWrap" hidden><label for="eReason">Reason<span class="req">*</span></label><textarea class="input" id="eReason" maxlength="500" placeholder="Why is this change needed?"></textarea><div class="err hidden" data-err="eReason"></div></div>
+      </div>`,
+      foot: `<span class="grow req-ref">8-F1 · ROL-01 · ROL-05</span><button class="btn" data-close>Cancel</button><button class="btn primary" id="eSave" disabled>Save details</button>`,
+      onMount: (el, close) => {
+        const vals = () => ({ name: $('#eName', el).value.trim(), owner: $('#eOwner', el).value.trim(), description: $('#eDesc', el).value.trim(), adminLevel: $('#eLvl', el).value, privileged: $('#ePriv', el).checked });
+        const base = { name: role.name, owner: role.owner || '', description: role.description || '', adminLevel: UI.adminLevel(role), privileged: !!role.privileged };
+        const privChanged = v => v.adminLevel !== base.adminLevel || v.privileged !== base.privileged;
+        const upd = () => { const v = vals(); const ch = Object.keys(base).some(k => v[k] !== base[k]); $('#eReasonWrap', el).hidden = !privChanged(v);
+          $('#eSave', el).disabled = !v.name || !ch || (privChanged(v) && $('#eReason', el).value.trim().length < 3); };
+        el.addEventListener('input', upd); el.addEventListener('change', upd); upd();
+        const doSave = () => {
+          if (!UI.guard(OPT, 'edit', 'role details')) return;
+          const v = vals(); const errs = {}; if (!v.name) errs.eName = 'Role name is required.';
+          if (!showErrors(el, errs)) return;
+          const stale = UI.staleCheck('roles', roleId, ver); if (stale) { toast(stale, 'err'); return; }
+          if (UI.simulatedFailure()) { UI.failure('The role details were not saved.', doSave); return; }
+          const reason = $('#eReason', el).value.trim();
+          const basic = ['name', 'owner', 'description'].filter(k => v[k] !== base[k]);
+          const LBL = { name: 'Role name', owner: 'Business owner', description: 'Description', adminLevel: 'Administrative reach', privileged: 'Privileged' };
+          const msgs = [];
+          if (privChanged(v)) {
+            if (!UI.guard(OPT, 'admin', 'privileged role settings') || !sysAuthority) { toast('Only a System-level administrator can change privileged settings.', 'err'); return; }
+            const patch = {}; const sum = [];
+            if (v.adminLevel !== base.adminLevel) { patch.adminLevel = v.adminLevel; sum.push([LBL.adminLevel, base.adminLevel, v.adminLevel]); }
+            if (v.privileged !== base.privileged) { patch.privileged = v.privileged; sum.push([LBL.privileged, base.privileged ? 'Yes' : 'No', v.privileged ? 'Yes' : 'No']); }
+            if (!UI.keepsAdmin(d => Object.assign(d.roles.find(r => r.id === roleId), clone(patch)))) { refresh(); toast(UI.LAST_ADMIN_MSG, 'err'); return; }
+            refresh();
+            if (UI.approvalRequired()) {
+              if (pendingOfRole().length) { toast(`${pendingOfRole()[0].no} is waiting for approval. Decide it first.`, 'err'); return; }
+              const req = UI.requestChange({ type: 'Privileged role settings', opt: OPT, entity: 'Role', label: role.code, summary: sum, reason, ops: [{ list: 'roles', id: roleId, patch }] });
+              req.baseVersion = role.version || 1; save();
+              audit('Privileged role settings change requested', 'Role', { id: role.id, label: role.code }, sum, { reason: req.no + ': ' + reason });
+              msgs.push(`${req.no} submitted for approval`);
+            } else {
+              Object.assign(role, patch);
+              audit('Privileged role settings changed', 'Role', { id: role.id, label: role.code }, sum, { reason });
+              msgs.push('privileged settings changed');
+            }
+          }
+          if (basic.length) basic.forEach(k => { role[k] = v[k]; });
+          if (basic.length || (privChanged(v) && !UI.approvalRequired())) {
+            UI.stampEdit(role); save(); v0 = role.version;
+            if (basic.length) audit('Role edited', 'Role', { id: role.id, label: role.code }, basic.map(k => [LBL[k], base[k], v[k]]), { reason });
+            if (basic.length) msgs.unshift('details saved');
+          }
+          UI.clearDirty(); close(); toast(msgs.length ? msgs.join(', ').replace(/^./, c => c.toUpperCase()) + '.' : 'No changes.');
+          if (basic.includes('name')) { const h = $('.page-head h1'); if (h) h.textContent = role.name; }
+          $('#verTxt').textContent = role.version; meta(); pendingPanel();
+        };
+        $('#eSave', el).addEventListener('click', doSave);
+      } });
+  });
+
+  const firstMod = TREE.find(m => leaves(m).some(o => (work[o.id] || []).length));
+  open.add(firstMod ? firstMod.id : 'admin');
+  meta(); pendingPanel(); draw();
 }
 </script>
 </body>
