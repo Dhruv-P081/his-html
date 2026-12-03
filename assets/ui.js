@@ -12,6 +12,32 @@
 
   /* ---------- Data store ---------- */
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  /* Explicit, idempotent migrations for databases saved before a seed change. Each runs once (saved.seedMigrations)
+   * and only adds records whose ids are missing, so later edits and deletions by the user are kept. */
+  function migrateSeed(saved) {
+    let changed = false;
+    saved.seedMigrations = Array.isArray(saved.seedMigrations) ? saved.seedMigrations : [];
+    // aayush-v1: the handed-over Aayush hospital (company, main branch, Administration, standard accounts and
+    // clinics, Hospital Super Admin role, user aayush and the assignment). No approval rule, so changes apply at once.
+    const AY = window.SEED_AAYUSH;
+    if (AY && !saved.seedMigrations.includes('aayush-v1')) {
+      Object.keys(AY).forEach(list => {
+        saved[list] = saved[list] || [];
+        AY[list].forEach(rec => {
+          if (saved[list].some(x => x.id === rec.id)) return;
+          if (list === 'users' && saved.users.some(x => x.login === rec.login)) return;
+          if (list === 'audit') { const i = saved.audit.findIndex(e => String(e.at) < rec.at); saved.audit.splice(i < 0 ? saved.audit.length : i, 0, clone(rec)); }
+          else saved[list].push(clone(rec));
+        });
+      });
+      saved.seedMigrations.push('aayush-v1');
+      changed = true;
+    }
+    // Shared system roles show a neutral owner (no other hospital's name in a handed-over system).
+    (saved.roles || []).forEach(r => { if (r.owner === 'Tibbi IT Governance') { r.owner = 'IT Governance'; changed = true; } });
+    if (saved.support && saved.support.email === 'it.helpdesk@tibbihealth.example') { saved.support.email = 'it.helpdesk@tibbiorbit.example'; changed = true; }   // product helpdesk, not one hospital's domain
+    return changed;
+  }
   function loadDb() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
@@ -19,6 +45,8 @@
         const saved = JSON.parse(raw);
         // New seed keys (for example a module added later) are added; saved keys are kept.
         let added = false;
+        // Seed migrations run first: the key loop below would otherwise copy the seed's migration list as already done.
+        if (migrateSeed(saved)) added = true;
         Object.keys(window.SEED).forEach(k => { if (!(k in saved)) { saved[k] = clone(window.SEED[k]); added = true; } });
         saved.modules = clone(window.SEED.modules);   // the screen catalogue always follows the code
         // Protected roles (system administrator, demo) cannot be edited, so they always follow the code.
@@ -51,6 +79,14 @@
   const db = loadDb();
   setTimeout(() => { try { applyAutoExpiry(); } catch (e) { /* ignore */ } }, 0);
   function save() { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
+  /* Another tab saved (for example Master Data opened from a department form): take its data so open forms and
+   * later saves see the new records and do not overwrite them. Pages may listen for 'orbit:dbsync' to redraw. */
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORE_KEY || !e.newValue) return;
+    try { const n = JSON.parse(e.newValue); Object.keys(n).forEach(k => { db[k] = n[k]; }); document.dispatchEvent(new CustomEvent('orbit:dbsync')); } catch (x) { /* ignore */ }
+  });
+  /* Name catalogues (spoken languages, profile services, classifications): seed entries are plain names, edited ones { name, status }. */
+  function catalog(key) { return (db[key] || []).map(x => typeof x === 'string' ? { name: x, status: 'Active' } : x); }
 
   /* ---------- Branding: colours, corners, logo (Administration > App Settings) ---------- */
   const THEMES = {
@@ -392,7 +428,7 @@
   }
 
   /* ---------- Shell ---------- */
-  const ADMIN_OPTS = ['admin.org.company', 'admin.org.rules', 'admin.masters.dept', 'admin.masters.wh', 'admin.security.roles', 'admin.security.users', 'admin.security.mapping', 'admin.reports.view', 'admin.reports.audit', 'admin.system.settings'];
+  const ADMIN_OPTS = ['admin.org.company', 'admin.org.rules', 'admin.masters.dept', 'admin.masters.wh', 'admin.security.roles', 'admin.security.users', 'admin.users.hrfeed', 'admin.masters.feed', 'admin.security.mapping', 'admin.reports.view', 'admin.reports.audit', 'admin.system.settings'];
   function hasAnyAdmin() { return ADMIN_OPTS.some(o => can(o, 'view')); }
   /* Screens of a module the user may open (HOM-01: built from permissions, default deny). */
   function moduleScreens(m) {
@@ -775,6 +811,11 @@
       foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="cxGo" disabled>Switch</button>`,
       onMount: (el, close) => {
         $('#cxHost', el).appendChild(contextPicker(s.userId, s.ctx, c => { picked = c; $('#cxGo', el).disabled = !c || ctxKey(c) === ctxKey(s.ctx); }));
+        /* Only one valid assignment: explain why nothing can be changed and where access is added (HOM-04, MAP-01). */
+        if (contextsFor(s.userId).length <= 1) {
+          const canMap = can('admin.security.mapping', 'add');
+          $('#cxHost', el).insertAdjacentHTML('afterend', `<div class="callout warn" style="margin-top:16px">${icon('info')}<span><b>You have access to this context only.</b> The list shows only the companies, branches and departments where your user has an active assignment. To work in another company or branch, for example one you just created, an access administrator must first add an assignment for your user in Access Mapping. Where change approval is on, a second administrator approves it in Administration, Approvals.${canMap ? `<br><a class="btn sm" style="margin-top:10px" href="${R('access-mapping.html?new=1&user=' + encodeURIComponent(s.userId))}">${icon('key-round')} Open Access Mapping</a>` : ''}</span></div>`);
+        }
         $('#cxGo', el).addEventListener('click', () => {
           const cur = session(); const why = cur ? sessionProblem(cur) : 'ended';
           if (why) { endSession(why); return; }
@@ -873,7 +914,17 @@
     $$('th.sortable', host).forEach(th => th.addEventListener('click', () => { const c = +th.dataset.c; st.dir = st.sort === c ? -st.dir : 1; st.sort = c; draw(); }));
     $$('[data-p]', host).forEach(b => b.addEventListener('click', () => { st.page += +b.dataset.p; draw(); }));
     draw();
-    return { redraw: draw, state: st };
+    /* reveal(test): go to the page that holds the first matching row (clearing the search if it hides it) and highlight it. */
+    function reveal(test) {
+      let all = rows(), i = all.findIndex(test);
+      if (i < 0 && (st.q || Object.values(st.filters).some(Boolean))) { st.q = ''; st.filters = {}; $('.search input', host).value = ''; $$('[data-f]', host).forEach(s => s.value = ''); all = rows(); i = all.findIndex(test); }
+      if (i >= 0) st.page = Math.floor(i / size) + 1;
+      draw();
+      const tr = i >= 0 ? $(`tr[data-i="${i % size}"]`, tb) : null;
+      if (tr) { tr.classList.add('sel'); tr.scrollIntoView({ block: 'nearest' }); setTimeout(() => tr.classList.remove('sel'), 2500); }
+      return i >= 0;
+    }
+    return { redraw: draw, state: st, reveal };
   }
 
   /* ---------- Form helpers ---------- */
@@ -906,8 +957,21 @@
   /* ---------- Audit drawer (AUD-05) ---------- */
   /* AUD-05: record history is visible only with View Audit (Audit Log view). Admin Access alone is not enough. */
   function canViewAudit() { return can('admin.reports.audit', 'view'); }
+  /* AUD-06: an audit event is visible through its "COMPANY / BRANCH" scope; company-level events need company-wide
+   * scope; events without a scope follow the user they are about (same rule as the Audit Log screen). */
+  function eventVisible(e, sc) {
+    sc = sc || scopeFor('admin.reports.audit', 'view');
+    if (sc.all) return true;
+    const [cc, bc] = String(e.scope || '').split('/').map(x => x.trim());
+    const co = cc && db.companies.find(c => c.code === cc);
+    if (co && bc) return db.branches.some(b => b.companyId === co.id && b.code === bc && sc.branch(b.id));
+    if (co) return sc.wholeCompany(co.id);
+    const u = L.user(e.recordId) || db.users.find(x => x.login === e.record);
+    return !!u && userInScope(u, sc);
+  }
   function historyDrawer(recordId, title) {
-    const ev = db.audit.filter(e => e.recordId === recordId);
+    const hs = scopeFor('admin.reports.audit', 'view');
+    const ev = db.audit.filter(e => e.recordId === recordId && eventVisible(e, hs));
     if (!canViewAudit()) {
       toast('You do not have View Audit permission for this record.', 'err'); return;
     }
@@ -980,6 +1044,17 @@
   }
   /* Role field adminLevel: System (every company), Company (the assignment's company) or Branch (the assignment's branch).
    * Company-wide and system-wide reach is an explicit grant on the role (ADM-07). */
+  /* Roles a viewer may see (ADM-07, ROL-09): own-company roles in scope and the shared System roles. Protected
+   * platform roles (System Administrator, Demo) are visible only to System-level administrators, so a hospital
+   * handed over with its own super admin never sees the developer's roles. */
+  /* USR-01: a user is in an administrator's scope through an assignment branch, the HR home branch or the branch the
+   * user was created in. */
+  function userInScope(u, sc) {
+    if (!u) return false; if (sc.all) return true;
+    const e = u.empId ? L.emp(u.empId) : null;
+    return db.assignments.some(a => a.userId === u.id && sc.branch(a.branchId)) || !!(e && sc.branch(e.branchId)) || !!(u.branchId && sc.branch(u.branchId));
+  }
+  function roleVisible(r, sc) { if (!r) return false; if (sc.all) return true; return r.scope === 'System' ? !r.protected : sc.company(r.companyId); }
   function adminLevel(r) { return r.adminLevel || (r.scope === 'System' && r.privileged ? 'System' : 'Branch'); }
   function mkScope(o) {
     o.company = (id) => o.all || o.companies.has(id);
@@ -1030,6 +1105,13 @@
   /* ---------- Created and changed stamps (standard fields) ---------- */
   function stampNew(rec) { const n = (me() || {}).displayName || 'System'; rec.createdBy = n; rec.createdAt = nowStamp(); rec.updatedBy = n; rec.updatedAt = rec.createdAt; rec.version = 1; return rec; }
   function stampEdit(rec) { rec.updatedBy = (me() || {}).displayName || 'System'; rec.updatedAt = nowStamp(); rec.version = (rec.version || 1) + 1; return rec; }
+  /* Shared System roles are maintained by the platform: a hospital administrator outside System scope sees the
+   * platform as the maker, not the names of another hospital's staff (ADM-07). */
+  function roleStamp(r) {
+    if (!r || r.scope !== 'System') return r;
+    try { if (scopeFor('admin.security.roles', 'view').all) return r; } catch (e) { return r; }
+    return Object.assign({}, r, { createdBy: 'System Setup', updatedBy: 'System Setup' });
+  }
   function createdLine(r) { return r.createdAt ? `Created by ${esc(r.createdBy || '-')} on ${fmtWhen(r.createdAt)} · Last changed by ${esc(r.updatedBy || '-')} on ${fmtWhen(r.updatedAt)} · Version ${esc(r.version || 1)}` : `Last changed by ${esc(r.updatedBy || '-')} on ${fmtWhen(r.updatedAt)} · Version ${esc(r.version || 1)}`; }
 
   /* ---------- Recoverable errors (OPS-01, HOM-07) ----------
@@ -1110,8 +1192,8 @@
 
   window.UI = { THEMES, themeColours, applyBrand, brandLogo, brandName, maintState, fmtLocal, ROOT, R, relPath, ageOf, moduleScreens, visibleModules, openPalette, db, save, resetDb, by, L, uid, today, nowStamp, esc, icon, $, $$, initials, param, fmtDate, badge, tupleText, ctxKey, contextsFor, permsFor, optionById, can, assignmentUsable, isActiveOn,
     session, setSession, clearSession, me, audit, toast, drawer, confirm, page, table, field, showErrors, CODE_RE, normCode, validUrl, EMAIL_RE, PHONE_RE,
-    historyDrawer, statusToggle, lastUpdated, codeName, prefs, savePrefs, contextPicker, effectiveRule, passwordRules, pwField, bindEyes, hasAnyAdmin, ADMIN_OPTS, rolesLabel,
+    historyDrawer, catalog, statusToggle, lastUpdated, codeName, prefs, savePrefs, contextPicker, effectiveRule, passwordRules, pwField, bindEyes, hasAnyAdmin, ADMIN_OPTS, rolesLabel,
     guard, scopeFor, privilegedAdmins, keepsAdmin, LAST_ADMIN_MSG, staleCheck, stampNew, stampEdit, createdLine, failure, simulatedFailure, isDirty, clearDirty, confirmLeave,
-    fmtWhen, tzLabel, ctxTimezone, sessionProblem, endSession, userUsable, adminLevel,
+    fmtWhen, tzLabel, ctxTimezone, sessionProblem, endSession, userUsable, adminLevel, roleVisible, userInScope, roleStamp, eventVisible,
     approvalRequired, requestChange, pendingFor, canDecide, decideChange, openChangePassword, openMyProfile, openContextSwitcher, canViewAudit, avatarTone };
 })();

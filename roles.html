@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roles · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
 <style>
 /* Layout glue only. Visual components come from the Design v2 section of styles.css. */
 .role-tile { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--primary); flex: none; }
@@ -40,7 +40,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const viewScope = UI.scopeFor(OPT, 'view'), addScope = UI.scopeFor(OPT, 'add'), editScope = UI.scopeFor(OPT, 'edit');
 const canAdd = can(OPT, 'add'), canEdit = can(OPT, 'edit');
 const canAudit = can('admin.reports.audit', 'view') || can('admin.security.users', 'admin') || can('admin.org.company', 'admin');
-const roleVisible = r => r.scope === 'System' || viewScope.company(r.companyId);
+const roleVisible = r => UI.roleVisible(r, viewScope);
 const roleEditable = r => canEdit && !r.protected && (r.scope === 'System' ? editScope.all : editScope.wholeCompany(r.companyId));
 /* ROL-03 grant authority (same rule as the role editor). */
 const mine = session() && session().ctx ? permsFor(session().userId, session().ctx) : {};
@@ -55,12 +55,24 @@ const pendingOf = r => UI.pendingFor(c => (c.ops || []).some(op => op.list === '
 const coChoices = () => db.companies.filter(c => c.status === 'Active' && addScope.wholeCompany(c.id));
 const mayCreate = canAdd && (addScope.all || coChoices().length);
 const tileOf = r => r.status !== 'Active' ? ['t-slate', 'circle-pause'] : r.protected ? ['t-rose', 'lock'] : r.privileged ? ['t-lilac', 'shield-check'] : ['t-sky', 'key-round'];
+/* ADM-05, ROL-06: a role that was ever assigned keeps its grant history and can only be deactivated.
+ * Delete needs Admin Access on Role Master and the right to maintain the role. */
+const canDelete = r => roleEditable(r) && can(OPT, 'admin');
+function deleteBlockers(r) {
+  const out = [];
+  if (r.protected) out.push('It is a protected system role');
+  const asg = db.assignments.filter(a => a.roleId === r.id);
+  if (asg.length) out.push(`It has been assigned ${asg.length} time${asg.length === 1 ? '' : 's'} (${new Set(asg.map(a => a.userId)).size} user${new Set(asg.map(a => a.userId)).size === 1 ? '' : 's'}), so its grant history is kept`);
+  if (pendingOf(r).length || UI.pendingFor(c => (c.ops || []).some(op => op.add && op.add.roleId === r.id)).length) out.push('A change that uses it is waiting for approval');
+  if ((((db.appSettings || {}).maintenance || {}).exemptRoles || []).includes(r.id)) out.push('It is exempt from maintenance mode in App Settings');
+  return out;
+}
 const roleTile = r => { const [t, i] = tileOf(r); return `<span class="role-tile tile ${t}">${icon(i)}</span>`; };
 
 if (page({ active: 'roles.html', opt: OPT, title: 'Roles', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Roles']],
   subtitle: 'Reusable sets of screen and action rights, given to users through access assignments.',
   actions: mayCreate ? `<button class="btn" id="copy">${icon('copy')} Copy role</button><button class="btn primary" id="new">${icon('plus')} New role</button>` : '',
-  body: `${viewScope.all ? '' : `<div class="callout info" style="margin-bottom:14px">${icon('info')}<span>Showing System roles and the company roles in your scope (${esc(viewScope.label)}).</span></div>`}
+  body: `${viewScope.all ? '' : `<div class="callout info" style="margin-bottom:14px">${icon('info')}<span>Showing System roles and the company roles in your scope: <b translate="no">${esc(viewScope.label)}</b></span></div>`}
   <div class="stats" id="stats"></div>
   <div class="card"><div class="toolbar" id="tbar"></div><div class="table-wrap"><table class="tbl"><thead><tr>
     <th>Role</th><th>Scope</th><th>Admin reach</th><th class="num">Users</th><th class="num">Screens</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -117,7 +129,8 @@ if (page({ active: 'roles.html', opt: OPT, title: 'Roles', crumbs: [['Home', 'ho
         <td class="actions"><span class="row-acts">
           <a class="btn sm ghost" href="role-editor.html?id=${encodeURIComponent(r.id)}" title="Edit permissions" aria-label="Edit permissions of ${esc(r.code)}">${icon(roleEditable(r) ? 'pencil' : 'eye')}</a>
           ${canAudit ? `<button class="btn sm ghost" data-h="${r.id}" title="History" aria-label="History of ${esc(r.code)}">${icon('history')}</button>` : ''}
-          ${roleEditable(r) ? `<button class="btn sm ghost ${r.status === 'Active' ? 'danger' : ''}" data-t="${r.id}" title="${r.status === 'Active' ? 'Deactivate' : 'Activate'}" aria-label="${r.status === 'Active' ? 'Deactivate' : 'Activate'} ${esc(r.code)}">${icon(r.status === 'Active' ? 'ban' : 'circle-check')}</button>` : ''}</span></td></tr>`; }).join('')
+          ${roleEditable(r) ? `<button class="btn sm ghost ${r.status === 'Active' ? 'danger' : ''}" data-t="${r.id}" title="${r.status === 'Active' ? 'Deactivate' : 'Activate'}" aria-label="${r.status === 'Active' ? 'Deactivate' : 'Activate'} ${esc(r.code)}">${icon(r.status === 'Active' ? 'ban' : 'circle-check')}</button>` : ''}
+          ${canDelete(r) ? `<button class="btn sm ghost danger" data-del="${r.id}" title="Delete" aria-label="Delete ${esc(r.code)}">${icon('trash-2')}</button>` : ''}</span></td></tr>`; }).join('')
       : `<tr><td colspan="7"><div class="empty">${icon('key-round')}<b>No roles match</b><span>Try another search or clear the filters.</span>${mayCreate ? `<div style="margin-top:12px"><button class="btn primary" id="emptyNew">${icon('plus')} New role</button></div>` : ''}</div></td></tr>`;
     $('#cnt').textContent = `${list.length} of ${all().length} roles`;
     $$('#rows tr.click').forEach(tr => {
@@ -126,6 +139,7 @@ if (page({ active: 'roles.html', opt: OPT, title: 'Roles', crumbs: [['Home', 'ho
     });
     $$('#rows [data-h]').forEach(b => b.addEventListener('click', () => { const r = L.role(b.dataset.h); historyDrawer(r.id, r.code); }));
     $$('#rows [data-t]').forEach(b => b.addEventListener('click', () => toggle(b.dataset.t)));
+    $$('#rows [data-del]').forEach(b => b.addEventListener('click', () => removeRole(b.dataset.del)));
     const en = $('#emptyNew'); if (en) en.addEventListener('click', () => create());
   }
   function draw() { stats(); toolbar(); rows(); }
@@ -152,13 +166,15 @@ if (page({ active: 'roles.html', opt: OPT, title: 'Roles', crumbs: [['Home', 'ho
         <div class="psec"><div class="psec-h">Assigned users<span class="grow"></span><span style="text-transform:none;letter-spacing:0">${uids.length} users · ${asg.length} assignments</span></div>
           ${uids.length ? `<div class="ulist">${uids.slice(0, 8).map(id => { const u = L.user(id) || { displayName: id, login: '' }; return `<a class="cell-user" href="user.html?id=${encodeURIComponent(id)}" style="color:inherit;text-decoration:none"><span class="avatar">${UI.initials(u.displayName)}</span><div><b>${esc(u.displayName)}</b><span class="mono">${esc(u.login)}</span></div></a>`; }).join('')}${uids.length > 8 ? `<span class="small muted">and ${uids.length - 8} more</span>` : ''}</div>`
             : `<div class="callout">${icon('users')}<span>Nobody has this role yet.</span></div>`}</div>
-        <div class="psec small muted">${UI.createdLine(r)}</div>`,
+        <div class="psec small muted">${UI.createdLine(UI.roleStamp(r))}</div>`,
       foot: `${canAudit ? `<button class="btn ghost" id="pHist">${icon('history')} History</button>` : ''}${mayCreate && !r.protected && r.status === 'Active' ? `<button class="btn ghost" id="pCopy">${icon('copy')} Copy</button>` : ''}<span class="grow"></span>
+        ${canDelete(r) ? `<button class="btn danger" id="pDel">${icon('trash-2')} Delete</button>` : ''}
         ${roleEditable(r) ? `<button class="btn ${r.status === 'Active' ? 'danger' : ''}" id="pTog">${icon(r.status === 'Active' ? 'ban' : 'circle-check')} ${r.status === 'Active' ? 'Deactivate' : 'Activate'}</button>` : ''}<button class="btn" data-close>Close</button>`,
       onMount: (el, close) => {
         const h = $('#pHist', el); if (h) h.addEventListener('click', () => { close(); historyDrawer(r.id, r.code); });
         const c = $('#pCopy', el); if (c) c.addEventListener('click', () => { close(); create(r); });
         const t = $('#pTog', el); if (t) t.addEventListener('click', () => { close(); toggle(r.id); });
+        const dl = $('#pDel', el); if (dl) dl.addEventListener('click', () => { close(); removeRole(r.id); });
       } });
   }
 
@@ -183,6 +199,28 @@ if (page({ active: 'roles.html', opt: OPT, title: 'Roles', crumbs: [['Home', 'ho
       return;
     }
     confirm({ title: `Deactivate ${r.code}?`, body: 'The role stays in history but cannot be newly assigned.', impact: [`${userCount(r)} users lose these rights on their next request`, `${a.length} assignments stop authorizing but stay in history`, 'Historical grants are not deleted'], reason: true, confirm: 'Deactivate', onConfirm: (reason) => go(reason, false) });
+  }
+
+  function removeRole(id) {
+    const r = L.role(id); if (!r) return;
+    const why = deleteBlockers(r);
+    if (why.length) {
+      const canTog = roleEditable(r) && r.status === 'Active' && !r.protected;
+      confirm({ title: 'Cannot delete this role', tone: 'warn', icon: 'triangle-alert', body: `${esc(r.code)} · ${esc(r.name)} is referenced, so it is kept (ADM-05).`,
+        impact: why.map(esc).concat([canTog ? 'Deactivate it instead: it stops authorizing and cannot be newly assigned' : 'It stays in history']),
+        confirm: canTog ? 'Deactivate instead' : 'OK', cancel: 'Close', onConfirm: () => { if (canTog) toggle(r.id); } });
+      return;
+    }
+    confirm({ title: `Delete ${r.code}?`, icon: 'trash-2', body: `${esc(r.name)} has never been assigned to anyone, so it can be removed.`,
+      impact: [`${screenCount(r)} screens and ${permCount(r)} actions are removed with it`, 'The audit log keeps the deletion'], reason: true, confirm: 'Delete role',
+      onConfirm: (reason) => {
+        if (!UI.guard(OPT, 'admin', 'deleting a role')) return;
+        const rr = L.role(id); if (!rr || !canDelete(rr) || deleteBlockers(rr).length) { toast('This role can no longer be deleted.', 'err'); return; }
+        if (UI.simulatedFailure()) { UI.failure('The role was not deleted.', () => removeRole(id)); return; }
+        db.roles.splice(db.roles.indexOf(rr), 1); save();
+        audit('Role deleted (never assigned)', 'Role', { id: rr.id, label: rr.code }, [['Role', rr.code + ' · ' + rr.name, ''], ['Rights', permCount(rr) + ' actions', '']], { reason });
+        toast(`Role ${rr.code} deleted`); draw();
+      } });
   }
 
   /* ---------- New role / copy role (ROL-01, ROL-02, ROL-03, ROL-10) ---------- */

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Departments · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script><script src="assets/orgdel.js?v=2f72ac55f0"></script>
 </head>
 <body>
 <script>
@@ -15,9 +15,12 @@ const OPT = 'admin.masters.dept';
 const SC = { view: UI.scopeFor(OPT, 'view'), add: UI.scopeFor(OPT, 'add'), edit: UI.scopeFor(OPT, 'edit') };
 const canAdd = can(OPT, 'add') && (SC.add.all || SC.add.branches.size > 0);
 const canEditD = d => can(OPT, 'edit') && SC.edit.branch(d.branchId);
+/* Delete needs Admin Access on the screen in the department's branch (ADM-05, ADM-07). */
+const canDelD = d => can(OPT, 'admin') && UI.scopeFor(OPT, 'admin').branch(d.branchId);
 /* DEP-11 and DEP-12: categories come from a catalogue. Placeholder values stay unselectable until the business confirms them. */
-const TYPE_CAT = db.deptTypes || [{ code: 'Admin', name: 'Admin', status: 'Active' }, { code: 'Clinical', name: 'Clinical', status: 'Active' }, { code: 'XYZ', name: 'Third category', status: 'To be confirmed' }];
-const SET_CAT = db.deptSettings || [{ code: 'OPD', name: 'OPD', status: 'Active' }, { code: 'IPD', name: 'IPD', status: 'Active' }, { code: 'Day Case', name: 'Day Case', status: 'Active' }, { code: 'XYZ', name: 'Fourth setting', status: 'To be confirmed' }];
+const normCat = list => list.map(t => typeof t === 'string' ? { code: t, name: t, status: 'Active' } : Object.assign({ code: t.name }, t));
+const TYPE_CAT = normCat(db.deptTypes || [{ code: 'Admin', name: 'Admin', status: 'Active' }, { code: 'Clinical', name: 'Clinical', status: 'Active' }, { code: 'XYZ', name: 'Third category', status: 'To be confirmed' }]);
+const SET_CAT = normCat(db.deptSettings || [{ code: 'OPD', name: 'OPD', status: 'Active' }, { code: 'IPD', name: 'IPD', status: 'Active' }, { code: 'Day Case', name: 'Day Case', status: 'Active' }, { code: 'XYZ', name: 'Fourth setting', status: 'To be confirmed' }]);
 const TYPES = TYPE_CAT.filter(t => t.status === 'Active').map(t => t.code);
 const SETTINGS = SET_CAT.filter(t => t.status === 'Active').map(t => t.code);
 const ACC = [['opdRev', 'OPD revenue account', 'Revenue', 'OPD'], ['opdExp', 'OPD expense account', 'Expense', 'OPD'], ['ipdRev', 'IPD revenue account', 'Revenue', 'IPD'], ['ipdExp', 'IPD expense account', 'Expense', 'IPD']];
@@ -33,6 +36,8 @@ function hrHodFor(deptId, code, branchId) {
   return db.employees.find(e => e.hrHodOf && e.hrStatus === 'Active' && (e.hrHodOf === deptId || (code && e.branchId === branchId && normCode(e.hrHodOf) === normCode(code)))) || null;
 }
 const hodBad = e => e && e.hrStatus !== 'Active';
+/* Link to the Master Data demo feed (opens in a new tab; this form keeps its values and updates its lists). */
+const MDL = (t, label) => can('admin.masters.feed', 'add') ? ` <a class="btn sm" data-mdl="${t}" target="_blank" rel="noopener" href="masterdata.html?tab=${t}">${icon('external-link')} ${label}</a>` : '';
 const srcLabel = src => src === 'HR' ? 'From HR' : src === 'Override' ? 'Manual override' : 'Not set';
 if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle: 'Departments per branch, with their head, clinics and finance accounts.', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Departments']],
   actions: canAdd ? `<button class="btn primary" id="new">${icon('plus')} New department</button>` : '',
@@ -142,7 +147,7 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
   const accBadge = d => { const x = accState(d); return `<span class="badge b-${x[0]}">${x[1]}</span>`; };
   const missingHod = d => !d.hodEmpId || hodBad(L.emp(d.hodEmpId));
   const hodCell = d => { const e = L.emp(d.hodEmpId); return e ? `<div class="hod"><span class="avatar">${esc(UI.initials(e.name))}</span><div style="min-width:0"><b>${esc(e.name)}</b>${hodBad(e) ? badge(e.hrStatus) : srcPill(d.hodSource)}</div></div>` : '<span class="badge b-warn">Not set</span>'; };
-  const rowActs = d => `<div class="row-acts"><button class="icon-btn" data-h="${d.id}" aria-label="History" title="History">${icon('history')}</button>${canEditD(d) ? `<button class="icon-btn" data-e="${d.id}" aria-label="Edit" title="Edit">${icon('pencil')}</button>` : ''}</div>`;
+  const rowActs = d => `<div class="row-acts"><button class="icon-btn" data-h="${d.id}" aria-label="History" title="History">${icon('history')}</button>${canEditD(d) ? `<button class="icon-btn" data-e="${d.id}" aria-label="Edit" title="Edit">${icon('pencil')}</button>` : ''}${canDelD(d) ? OrgDel.delBtn(d.id) : ''}</div>`;
 
   /* ---- List: stats, chips and table ---- */
   const F = { stat: 'all', company: '', branch: '', type: '', setting: '', status: '' };
@@ -191,6 +196,7 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
     afterDraw: tb => {
       $$('[data-h]', tb).forEach(b => b.addEventListener('click', () => { const d = L.dept(b.dataset.h); historyDrawer(d.id, d.code + ' ' + d.name); }));
       $$('[data-e]', tb).forEach(b => b.addEventListener('click', () => edit(L.dept(b.dataset.e))));
+      $$('[data-del]', tb).forEach(b => b.addEventListener('click', () => delDept(L.dept(b.dataset.del))));
     },
   });
   (() => { const f = $('#list .filters'); f.classList.add('toolbar'); $('.search', f).insertAdjacentHTML('afterend', '<div class="fchips" id="chips1"></div>'); f.insertAdjacentHTML('afterend', '<div class="toolbar sub fchips" id="chips2"></div>'); })();
@@ -216,7 +222,7 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
     const accCard = a => { const id = d.acc[a[0]]; const acc = L.account(id); const bad = acc && !accOk(id); const miss = need(a) && (!id || id === 'NA');
       return `<div class="acc ${bad ? 'bad' : miss ? 'miss' : ''}"><div class="k">${icon(a[2] === 'Revenue' ? 'trending-up' : 'trending-down')} ${esc(a[1])}<span class="grow"></span>${bad ? '<span class="badge b-err">Inactive</span>' : miss ? '<span class="badge b-warn">Missing</span>' : acc ? '<span class="badge b-ok">Active</span>' : '<span class="badge b-neutral">Not applicable</span>'}</div>
         <div class="v">${id === 'NA' || (!id && !need(a)) ? '<span class="muted">Not applicable</span>' : acc ? `<span class="mono">${esc(acc.code)}</span> · ${esc(acc.name)}` : '<span class="muted">Not mapped</span>'}</div>${bad ? '<div class="small" style="color:var(--error);margin-top:2px">Inactive or non-posting. Choose another account.</div>' : ''}</div>`; };
-    const acts = canEditD(d) ? `<button class="btn ${d.status === 'Active' ? 'danger' : ''}" id="tog">${d.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button><button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : '';
+    const acts = (canDelD(d) ? `<button class="btn danger" id="del">${icon('trash-2')} Delete</button>` : '') + (canEditD(d) ? `<button class="btn ${d.status === 'Active' ? 'danger' : ''}" id="tog">${d.status === 'Active' ? icon('ban') + ' Deactivate' : icon('circle-check') + ' Activate'}</button><button class="btn primary" id="ed">${icon('pencil')} Edit</button>` : '');
     drawer({ title: d.name, sub: `Department · <span class="mono">${esc(d.code)}</span> · version ${d.version}`, wide: true,
       body: `<div class="dhead">${mark(d)}<div class="dh-t"><b>${esc(d.name)}</b><div class="row"><span class="mono">${esc(d.code)}</span>${badge(d.status)}<span class="tag">${esc(d.type)}</span>${d.settings.map(x => `<span class="tag">${esc(x)}</span>`).join('')}<span class="small muted">${esc(L.bName(d.branchId))}</span></div></div><div class="dh-acts">${acts}</div></div>
       ${d.deactivationReason ? `<div class="callout warn" style="margin-bottom:14px">${icon('ban')}<span>Deactivated ${esc(fmtWhen(d.deactivatedAt))}. Reason: ${esc(d.deactivationReason)}</span></div>` : ''}
@@ -227,7 +233,7 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
       <div class="psec"><div class="psec-h">Head of department</div>
         ${hod ? `<div class="hod-card"><span class="avatar">${esc(UI.initials(hod.name))}</span><div class="grow" style="min-width:0"><b>${esc(hod.name)}</b><div class="small muted">${esc(hod.empNo)} · ${esc(hod.designation)}</div></div>${srcPill(d.hodSource)}</div>
           ${hodBad(hod) ? `<div class="callout warn" style="margin-top:10px">${icon('triangle-alert')}<span>HR status is ${esc(hod.hrStatus)}. Choose another head of department.</span></div>` : ''}` : `<div class="callout warn">${icon('user-x')}<span>No head of department is linked.</span></div>`}
-        ${hr && hr.id !== d.hodEmpId ? `<div class="callout info" style="margin-top:10px">${icon('info')}<span>HR designates <b>${esc(hr.name)}</b> (${esc(hr.empNo)}) as head of this department.</span></div>` : ''}
+        ${hr && hr.id !== d.hodEmpId ? `<div class="callout info" style="margin-top:10px">${icon('info')}<span>HR designates <b>${esc(hr.name)}</b> (${esc(hr.empNo)}) as head of this department.</span>${canEditD(d) && d.status === 'Active' ? `<button class="btn sm" id="useHr">${icon('refresh-cw')} Use HR value</button>` : ''}</div>` : ''}
         <div class="small muted" style="margin-top:8px">Being head of department does not grant access or approval rights.</div></div>
       <div class="psec"><div class="psec-h">Clinics <span class="tag">${d.clinicIds.length}</span></div>
         ${d.clinicIds.length ? `<div class="chips">${d.clinicIds.map(id => { const c = L.clinic(id) || {}; return `<span class="chip"><span class="mono">${esc(c.code)}</span> ${esc(c.name)} ${c.status !== 'Active' ? badge(c.status) : ''}</span>`; }).join('')}</div>` : '<div class="muted">No clinics linked.</div>'}
@@ -240,23 +246,46 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
       onMount: (el, close) => {
         const h = $('[data-hist]', el); if (h) h.addEventListener('click', () => historyDrawer(d.id, d.code + ' ' + d.name));
         const ed = $('#ed', el); if (ed) ed.addEventListener('click', () => { close(); edit(L.dept(d.id)); });
-        const tg = $('#tog', el); if (tg) tg.addEventListener('click', () => { close();
-          if (d.status !== 'Active' && L.branch(d.branchId).status !== 'Active') { UI.confirm({ title: 'Branch is inactive', body: 'Activate the branch first.', tone: 'warn', confirm: 'OK' }); return; }
-          setStatus({ list: 'departments', id: d.id, entity: 'Department', label: d.code + ' ' + d.name, action: 'edit', inScope: () => UI.scopeFor(OPT, 'edit').branch(d.branchId), done: refresh,
-            impact: [`${cur.length} current assignment${cur.length === 1 ? '' : 's'} stop working on the next request`, `${fut.length} future assignment${fut.length === 1 ? '' : 's'} will not start`, 'History, clinic links and audit events are kept'],
-            extra: asgTable(cur.concat(fut), 'No current or future assignments use this department.') });
-        });
+        const dl = $('#del', el); if (dl) dl.addEventListener('click', () => { close(); delDept(d); });
+        const tg = $('#tog', el); if (tg) tg.addEventListener('click', () => { close(); togDept(d); });
+        const uh = $('#useHr', el); if (uh) uh.addEventListener('click', () => { close(); useHrHod(d); });
       } });
   }
+  /* DEP-09: take the HR-designated head of department for an existing department. */
+  function useHrHod(d) {
+    d = L.dept(d.id); const hr = hrHodFor(d.id, d.code, d.branchId);
+    if (!d || !hr || !UI.guard(OPT, 'edit', 'department')) return;
+    if (!UI.scopeFor(OPT, 'edit').branch(d.branchId)) { outOfScope(); return; }
+    const before = d.hodEmpId ? `${(L.emp(d.hodEmpId) || {}).name || d.hodEmpId} (${srcLabel(d.hodSource)})` : '';
+    d.hodEmpId = hr.id; d.hodSource = 'HR'; UI.stampEdit(d); save();
+    audit('Department edited', 'Department', { id: d.id, label: d.code + ' - ' + d.name }, [['Head of department', before, `${hr.name} (${srcLabel('HR')})`]]);
+    toast(`Head of department set from HR: ${hr.name}`); refresh(); openDept(d);
+  }
 
-  function edit(d) {
+  function togDept(d) {
+    d = L.dept(d.id); if (!d) return;
+    const br = L.branch(d.branchId) || {}, co = L.company(d.companyId) || {};
+    if (d.status !== 'Active' && (br.status !== 'Active' || co.status !== 'Active')) { UI.confirm({ title: 'Branch or company is inactive', body: 'Activate the parent branch and company first.', tone: 'warn', confirm: 'OK' }); return; }
+    const asg = asgOf(d); const cur = asg.filter(a => asgWhen(a)[0] === 'current'), fut = asg.filter(a => asgWhen(a)[0] === 'future');
+    setStatus({ list: 'departments', id: d.id, entity: 'Department', label: d.code + ' ' + d.name, action: 'edit', inScope: () => UI.scopeFor(OPT, 'edit').branch(d.branchId), done: refresh,
+      impact: [`${cur.length} current assignment${cur.length === 1 ? '' : 's'} stop working on the next request`, `${fut.length} future assignment${fut.length === 1 ? '' : 's'} will not start`, 'History, clinic links and audit events are kept'],
+      extra: asgTable(cur.concat(fut), 'No current or future assignments use this department.') });
+  }
+  /* ADM-05: only a department that nothing uses can be deleted; otherwise offer Deactivate. */
+  function delDept(d) {
+    OrgDel.remove({ list: 'departments', id: d.id, entity: 'Department', label: d.code + ' ' + d.name, opt: OPT, action: 'admin', inScope: () => UI.scopeFor(OPT, 'admin').branch(d.branchId), deactivate: canEditD(d) ? () => togDept(d) : null, done: refresh });
+  }
+  /* Show a saved record in the list: clear filters that hide it, go to its page and highlight it. */
+  function reveal(r) { if (!passes(r)) { Object.assign(F, { stat: 'all', company: '', branch: '', type: '', setting: '', status: '' }); refresh(); } tbl.reveal(x => x.id === r.id); }
+
+  function edit(d, preCo) {
     const isNew = !d; const referenced = d && db.assignments.some(a => a.deptId === d.id);
     const v0 = d ? d.version : 0;
     const scA = UI.scopeFor(OPT, isNew ? 'add' : 'edit');
     const st = { clinics: d ? d.clinicIds.slice() : [], hodSource: d ? (d.hodEmpId ? d.hodSource || 'Override' : null) : null, hodTouched: !!(d && d.hodEmpId) };
     const cos = db.companies.filter(c => (c.status === 'Active' && scA.company(c.id)) || (d && c.id === d.companyId));
-    const defCo = d ? d.companyId : (cos.some(c => c.id === UI.session().ctx.companyId) ? UI.session().ctx.companyId : (cos[0] || {}).id);
-    const typeOpts = TYPE_CAT.map(t => [t.code, t.status === 'Active' ? t.name : `${t.name} (to be confirmed)`, t.status !== 'Active']);
+    const defCo = d ? d.companyId : preCo && cos.some(c => c.id === preCo) ? preCo : (cos.some(c => c.id === UI.session().ctx.companyId) ? UI.session().ctx.companyId : (cos[0] || {}).id);
+    const typeOpts = TYPE_CAT.filter(t => t.status !== 'Inactive' || (d && d.type === t.code)).map(t => [t.code, t.status === 'Active' ? t.name : t.status === 'Inactive' ? `${t.name} (inactive)` : `${t.name} (to be confirmed)`, t.status !== 'Active']);
     drawer({ title: isNew ? 'New department' : 'Edit ' + d.name, sub: isNew ? 'Fields marked * are required.' : `Department · <span class="mono">${esc(d.code)}</span> · version ${d.version}`, wide: true,
       body: `<div class="err-summary hidden" style="margin-bottom:14px"></div><div class="form-grid c2">
         <div class="section-t">Organization</div>
@@ -264,16 +293,18 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
         <div class="field" id="brWrap"></div>
         <div class="section-t">Department</div>
         ${field({ id: 'fCode', label: 'Department code', req: true, value: d ? d.code : '', max: 30, readonly: referenced, hint: referenced ? 'The code cannot change once it is used.' : 'Unique within the branch.' })}
-        ${field({ id: 'fType', label: 'Department type', type: 'select', req: true, value: d ? d.type : '', options: typeOpts, hint: 'Values marked "to be confirmed" cannot be selected yet.' })}
+        ${field({ id: 'fType', label: 'Department type', type: 'select', req: true, value: d ? d.type : '', options: typeOpts, hint: 'Values marked "to be confirmed" cannot be selected yet. Add or change types in Master Data, Department types.' })}
         ${field({ id: 'fName', label: 'Department name (English)', req: true, value: d ? d.name : '', max: 150 })}
         ${field({ id: 'fNameAr', label: 'Department name (Arabic)', value: d ? d.nameAr || '' : '', max: 150, attrs: 'dir="rtl"' })}
-        <div class="field full"><label>Care setting</label><div class="row wrap">${SET_CAT.map(x => x.status === 'Active' ? `<label class="check"><input type="checkbox" data-set="${esc(x.code)}" ${d && d.settings.includes(x.code) ? 'checked' : ''}> ${esc(x.name)}</label>` : `<label class="check tbc" title="Placeholder value pending business confirmation"><input type="checkbox" disabled> ${esc(x.name)} <span class="tag">To be confirmed</span></label>`).join('')}</div><div class="hint">Decides which revenue and expense accounts are required.</div></div>
+        <div class="field full"><label>Care setting</label><div class="row wrap">${SET_CAT.filter(x => x.status !== 'Inactive' || (d && d.settings.includes(x.code))).map(x => x.status === 'Active' ? `<label class="check"><input type="checkbox" data-set="${esc(x.code)}" ${d && d.settings.includes(x.code) ? 'checked' : ''}> ${esc(x.name)}</label>` : `<label class="check tbc" title="Placeholder value pending business confirmation"><input type="checkbox" disabled> ${esc(x.name)} <span class="tag">To be confirmed</span></label>`).join('')}</div><div class="hint">Decides which revenue and expense accounts are required.</div></div>
         <div class="section-t">Head of department</div>
         <div class="field full"><label for="fHod">Employee</label><div class="row"><select class="input grow" id="fHod"></select><button type="button" class="btn sm" id="hrHod">${icon('refresh-cw')} Use HR value</button></div><div class="hint" id="hodSrc"></div></div>
         <div class="section-t">Clinics</div>
         <div class="field full"><div class="chips" id="clChips"></div><div class="row" style="margin-top:8px"><select class="input" id="clAdd" style="max-width:320px" aria-label="Clinic or specialty"></select><button type="button" class="btn sm" id="clBtn">${icon('plus')} Link</button></div><div class="hint">Only clinics of the selected company are listed. Removed links stay in the history.</div><div class="err hidden" data-err="clAdd"></div></div>
+        <div class="full callout warn hidden" id="clNone">${icon('triangle-alert')}<span>This company has no active clinics yet.${MDL('clinics', 'Add clinics in Master Data')}</span></div>
         <div class="section-t">Finance accounts</div>
         <div class="full callout info">${icon('info')}<span>Revenue fields list revenue accounts and expense fields list expense accounts of the owning company. Changes apply to future transactions only.</span></div>
+        <div class="full callout warn hidden" id="accNone">${icon('triangle-alert')}<span>This company has no active posting accounts yet. Choose Not applicable, or leave OPD and IPD unticked until Finance adds the accounts.${MDL('accounts', 'Add accounts in Master Data')}</span></div>
         ${ACC.map(a => `<div class="field"><label for="a_${a[0]}">${a[1][0].toUpperCase() + a[1].slice(1)}<span class="req" data-reqm="${a[3]}"></span></label><select class="input" id="a_${a[0]}"></select><div class="err hidden" data-err="a_${a[0]}"></div></div>`).join('')}
         <div class="section-t">Other</div>
         <label class="check"><input type="checkbox" id="fA" ${d && d.flags.a ? 'checked' : ''}> Flag A</label><label class="check"><input type="checkbox" id="fB" ${d && d.flags.b ? 'checked' : ''}> Flag B</label>
@@ -292,10 +323,22 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
           const emps = db.employees.filter(e => (L.branch(e.branchId) || {}).companyId === coSel.value);
           const curHod = $('#fHod', el).value || (d && d.hodEmpId) || '';
           $('#fHod', el).innerHTML = `<option value="">None</option>` + emps.map(e => `<option value="${e.id}" ${curHod === e.id ? 'selected' : ''}>${esc(e.name)} · ${esc(e.empNo)} · ${esc(e.designation)}${e.hrStatus !== 'Active' ? ' (' + e.hrStatus + ')' : ''}</option>`).join('');
-          ACC.forEach(a => { const x = $('#a_' + a[0], el); const cur = d && d.companyId === coSel.value ? d.acc[a[0]] : ''; const list = db.accounts.filter(y => y.companyId === coSel.value && y.kind === a[2]);
-            x.innerHTML = `<option value="">Select ${a[2].toLowerCase()} account</option><option value="NA" ${cur === 'NA' ? 'selected' : ''}>Not applicable</option>` + list.map(y => `<option value="${y.id}" ${cur === y.id ? 'selected' : ''} ${!(y.posting && y.status === 'Active') ? 'disabled' : ''}>${esc(y.code)} · ${esc(y.name)}${!y.posting ? ' (header, non-posting)' : y.status !== 'Active' ? ' (inactive)' : ''}</option>`).join(''); });
+          drawAcc(a => d && d.companyId === coSel.value ? d.acc[a[0]] : '');
           drawClinics(); autoHod();
         }
+        function drawAcc(curOf) {
+          ACC.forEach(a => { const x = $('#a_' + a[0], el); const cur = curOf(a) || ''; const list = db.accounts.filter(y => y.companyId === coSel.value && y.kind === a[2]);
+            x.innerHTML = `<option value="">Select ${a[2].toLowerCase()} account</option><option value="NA" ${cur === 'NA' ? 'selected' : ''}>Not applicable</option>` + list.map(y => `<option value="${y.id}" ${cur === y.id ? 'selected' : ''} ${!(y.posting && y.status === 'Active') ? 'disabled' : ''}>${esc(y.code)} · ${esc(y.name)}${!y.posting ? ' (header, non-posting)' : y.status !== 'Active' ? ' (inactive)' : ''}</option>`).join(''); });
+          $('#accNone', el).classList.toggle('hidden', !coSel.value || db.accounts.some(y => y.companyId === coSel.value && y.posting && y.status === 'Active'));
+          $$('[data-mdl]', el).forEach(a => { a.href = `masterdata.html?tab=${a.dataset.mdl}&co=${encodeURIComponent(coSel.value)}&from=dept`; });
+        }
+        /* Master Data saved in another tab: show the new accounts and clinics and keep what is already chosen. */
+        const onSync = () => {
+          if (!document.body.contains(el)) { document.removeEventListener('orbit:dbsync', onSync); return; }
+          const keep = {}; ACC.forEach(a => { keep[a[0]] = $('#a_' + a[0], el).value; });
+          drawAcc(a => keep[a[0]]); drawClinics();
+        };
+        document.addEventListener('orbit:dbsync', onSync);
         function hodHint() {
           const e = L.emp($('#fHod', el).value);
           if (!$('#fHod', el).value) st.hodSource = null;
@@ -318,6 +361,7 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
         function drawClinics() {
           $('#clChips', el).innerHTML = st.clinics.length ? st.clinics.map(id => { const c = L.clinic(id) || {}; return `<span class="chip"><span class="mono">${esc(c.code)}</span> ${esc(c.name)}${badge(c.status)}<button type="button" data-rm="${id}" aria-label="Remove ${esc(c.name)}">${icon('x')}</button></span>`; }).join('') : '<span class="muted small">No clinic linked yet.</span>';
           $('#clAdd', el).innerHTML = '<option value="">Select clinic or specialty</option>' + db.clinics.filter(c => c.companyId === coSel.value && !st.clinics.includes(c.id)).map(c => `<option value="${c.id}" ${c.status !== 'Active' ? 'disabled' : ''}>${esc(c.code)} · ${esc(c.name)}${c.status !== 'Active' ? ' (inactive)' : ''}</option>`).join('');
+          $('#clNone', el).classList.toggle('hidden', !coSel.value || db.clinics.some(c => c.companyId === coSel.value && c.status === 'Active'));
           $$('[data-rm]', el).forEach(b => b.addEventListener('click', () => { st.clinics = st.clinics.filter(x => x !== b.dataset.rm); drawClinics(); }));
         }
         $('#clBtn', el).addEventListener('click', () => { const v = $('#clAdd', el).value; if (!v) return; if (st.clinics.includes(v)) { showErrors(el, { clAdd: 'This clinic is already linked.' }); return; } st.clinics.push(v); drawClinics(); });
@@ -389,11 +433,12 @@ if (page({ active: 'departments.html', opt: OPT, title: 'Departments', subtitle:
           ['a', 'b', 'c'].forEach(k => { if (s((before.flags || {})[k]) !== s(rec.flags[k])) ch.push(['Flag ' + k.toUpperCase(), s((before.flags || {})[k]), s(rec.flags[k])]); });
           if (reviewed) ch.push(['Account review', '', 'Acknowledged by ' + me().displayName]);
           save(); audit(isNew ? 'Department created' : 'Department edited', 'Department', { id: rec.id, label: rec.code + ' - ' + rec.name }, ch);
-          UI.clearDirty(); close(); toast(`Department ${rec.code} ${isNew ? 'created' : 'saved'} (version ${rec.version})`); refresh();
+          UI.clearDirty(); close(); toast(`Department ${rec.code} ${isNew ? 'created' : 'saved'} (version ${rec.version})`); refresh(); reveal(rec);
         }
       } });
   }
   const nb = $('#new'); if (nb) nb.addEventListener('click', () => edit(null));
+  { const q = new URLSearchParams(location.search); if (q.get('new') === '1' && canAdd) edit(null, q.get('co')); }
 }
 </script>
 </body>

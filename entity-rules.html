@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entity Rules · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
 </head>
 <body>
 <script>
@@ -82,6 +82,9 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs:
     return v.status;
   }
   const at = (key, sk, sid) => db.ruleVersions.filter(v => v.key === key && v.scope === sk && (v.scopeId || '') === (sid || ''));
+  const nextVer = (key, sk, sid) => at(key, sk, sid).reduce((m, v) => Math.max(m, v.version || 0), 0) + 1;
+  /* A version that has not started yet (draft, waiting for approval, or scheduled for a later date) may be deleted. */
+  const notStarted = v => v.status === 'Draft' || v.status === 'Pending approval' || (v.status === 'Scheduled' && v.from > vToday(v));
   const winner = (key, sk, sid) => at(key, sk, sid).filter(inForce).sort((a, b) => b.from.localeCompare(a.from))[0] || null;
   const SRC = { branch: 'Branch', company: 'Company', system: 'System' };
   /* Effective value for a scope, plus what it would inherit without its own value. */
@@ -213,7 +216,7 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs:
         ${latest ? `<div style="margin-bottom:14px"><div class="small muted" style="margin-bottom:6px">Latest change: version ${latest.version}, ${esc(scopeName(latest))}</div>${lifecycle(latest)}</div>` : ''}
         ${vers.length ? `<div class="timeline vlist">${vers.map(v => { const shown = shownStatus(v); const prior = db.ruleVersions.find(x => x.id === v.priorVersionId);
           const canAct = (sc2, act) => can(OPT, act) && inScope(sc2, v.scope, v.scopeId);
-          const acts = `${v.status === 'Pending approval' && canAct(SC.approve, 'approve') ? `<button class="btn sm" data-ap="${v.id}">${icon('shield-check')} Review</button>` : ''}${v.status === 'Draft' && canAct(SC.add, 'add') ? `<button class="btn sm" data-dr="${v.id}">${icon('pencil')} Continue</button>` : ''}${['Active', 'Scheduled', 'Draft'].includes(v.status) && shown !== 'Superseded' && canAct(SC.edit, 'edit') ? `<button class="btn sm danger" data-end="${v.id}" title="End this version">${icon('circle-stop')} End</button>` : ''}${['Superseded', 'Inactive'].includes(shown) && canAct(SC.add, 'add') ? `<button class="btn sm ghost" data-rs="${v.id}" title="Restore as a new version">${icon('undo-2')} Restore</button>` : ''}`;
+          const acts = `${v.status === 'Pending approval' && canAct(SC.approve, 'approve') ? `<button class="btn sm" data-ap="${v.id}">${icon('shield-check')} Review</button>` : ''}${v.status === 'Draft' && canAct(SC.add, 'add') ? `<button class="btn sm" data-dr="${v.id}">${icon('pencil')} Continue</button>` : ''}${['Active', 'Scheduled', 'Draft'].includes(v.status) && shown !== 'Superseded' && canAct(SC.edit, 'edit') ? `<button class="btn sm danger" data-end="${v.id}" title="End this version">${icon('circle-stop')} End</button>` : ''}${['Superseded', 'Inactive'].includes(shown) && canAct(SC.add, 'add') ? `<button class="btn sm ghost" data-rs="${v.id}" title="Restore as a new version">${icon('undo-2')} Restore</button>` : ''}${notStarted(v) && canAct(v.status === 'Draft' ? SC.add : SC.edit, v.status === 'Draft' ? 'add' : 'edit') ? `<button class="btn sm danger" data-rm="${v.id}" aria-label="Delete version ${v.version}" title="Delete this version. It has not started.">${icon('trash-2')} Delete</button>` : ''}`;
           return `<div class="tl-item ${TL_TONE[shown] || ''}"><div class="vhead"><input type="checkbox" data-cv="${v.id}" aria-label="Select version ${v.version} to compare"><span class="vval">${esc(fmtVal(r, v.value))}</span>${badge(shown)}<span class="inherit ${srcCls(SRC[v.scope])}">${SRC[v.scope]} · ${esc(scopeName(v))}</span><span class="small muted">Version ${v.version}${prior ? ', replaces version ' + prior.version : ''}</span><span class="grow"></span><span class="vacts">${acts}</span></div>
             <div class="meta" style="margin-top:4px">${esc(period(v))}${v.status === 'Scheduled' && shown === 'Active' ? ' · started on schedule' : ''}</div>
             <div class="meta">${esc(v.reason || 'No reason given')} · ${esc(v.by || '')}${v.at ? ', ' + esc(fmtWhen(v.at)) : ''}${v.approver ? ' · approved by ' + esc(v.approver) : ''}${v.endReason ? ' · ended: ' + esc(v.endReason) : ''}</div></div>`; }).join('')}</div>`
@@ -228,6 +231,7 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs:
         $$('[data-dr]', el).forEach(b => b.addEventListener('click', () => { close(); const v = db.ruleVersions.find(x => x.id === b.dataset.dr); newVersion(r, { draft: v, scope: v.scope, scopeId: v.scopeId, value: v.value, from: v.from, to: v.to, reason: v.reason }); }));
         $$('[data-ap]', el).forEach(b => b.addEventListener('click', () => { close(); review(r, db.ruleVersions.find(x => x.id === b.dataset.ap)); }));
         $$('[data-end]', el).forEach(b => b.addEventListener('click', () => { close(); endVersion(r, db.ruleVersions.find(x => x.id === b.dataset.end)); }));
+        $$('[data-rm]', el).forEach(b => b.addEventListener('click', () => { close(); deleteVersion(r, db.ruleVersions.find(x => x.id === b.dataset.rm)); }));
       } });
   }
 
@@ -247,13 +251,15 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs:
     const live = inForce(v);
     confirm({ title: `End ${r.name}, version ${v.version}?`, tone: 'danger', confirm: 'End version', reason: true,
       body: `${esc(scopeName(v))}: ${esc(fmtVal(r, v.value))}, ${esc(period(v))}. The version becomes Inactive and stays in the history.`,
-      impact: [live ? `The value stops applying on the next request. ${esc(scopeName(v))} falls back to the inherited value.` : 'The version never takes effect.', `Applies at ${esc(r.appliesAt)} after saving.`],
+      impact: [live ? `The value stops applying on the next request. ${esc(scopeName(v))} falls back to the inherited value.` : 'The version never takes effect.', ...restoreNotes(v), `Applies at ${esc(r.appliesAt)} after saving.`],
       onConfirm: function apply(reason) {
         if (!UI.guard(OPT, 'edit', 'ending a rule version')) return;
         if (UI.simulatedFailure()) { UI.failure('The version was not ended.', () => apply(reason)); return; }
         const rec = db.ruleVersions.find(x => x.id === v.id); const before = shownStatus(rec);
+        const ch = [['Status', before, 'Inactive']];
+        if (notStarted(rec)) undoEndPrior(rec, ch);
         rec.status = 'Inactive'; rec.endReason = reason; rec.endedBy = me().displayName; rec.endedAt = nowStamp();
-        save(); audit('Rule version ended', 'Entity rule', { id: rec.id, label: `${r.key} (${scopeName(rec)})` }, [['Status', before, 'Inactive']], { reason });
+        save(); audit('Rule version ended', 'Entity rule', { id: rec.id, label: `${r.key} (${scopeName(rec)})` }, ch, { reason });
         toast(`${r.name}: version ${rec.version} ended`); draw();
       } });
   }
@@ -326,7 +332,7 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs:
           if (!UI.guard(OPT, 'add', 'saving a rule draft')) return;
           const x = read(true); if (!showErrors(el, x.errs)) return;
           if (UI.simulatedFailure()) { UI.failure('The draft was not saved.', () => dr.click()); return; }
-          const d = pre.draft ? db.ruleVersions.find(v => v.id === pre.draft.id) : { id: uid('rv'), key: r.key, scope: x.sk, scopeId: x.sid, version: at(r.key, x.sk, x.sid).length + 1, by: me().displayName, at: nowStamp(), approver: '', status: 'Draft' };
+          const d = pre.draft ? db.ruleVersions.find(v => v.id === pre.draft.id) : { id: uid('rv'), key: r.key, scope: x.sk, scopeId: x.sid, version: nextVer(r.key, x.sk, x.sid), by: me().displayName, at: nowStamp(), approver: '', status: 'Draft' };
           const before = pre.draft ? fmtVal(r, d.value) + ', ' + period(d) : '';
           Object.assign(d, { value: x.val, from: x.from, to: x.to, reason: x.reason, updatedAt: nowStamp(), updatedBy: me().displayName });
           if (!pre.draft) db.ruleVersions.push(d);
@@ -357,7 +363,7 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs:
               if (UI.simulatedFailure()) { UI.failure('The rule change was not saved.', commit); return; }
               const prevAll = at(r.key, sk, sid);
               const prior = winner(r.key, sk, sid) || prevAll.filter(v => v.status !== 'Draft').sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0] || null;
-              const nv = pre.draft ? db.ruleVersions.find(v => v.id === pre.draft.id) : { id: uid('rv'), key: r.key, scope: sk, scopeId: sid, version: prevAll.length + 1 };
+              const nv = pre.draft ? db.ruleVersions.find(v => v.id === pre.draft.id) : { id: uid('rv'), key: r.key, scope: sk, scopeId: sid, version: nextVer(r.key, sk, sid) };
               Object.assign(nv, { value: val, from, to, reason, by: me().displayName, approver: '', at: nowStamp(), priorVersionId: prior ? prior.id : null, endPrior: endPrior.map(v => v.id),
                 status: approval ? 'Pending approval' : start ? 'Scheduled' : 'Active' });
               if (!pre.draft) db.ruleVersions.push(nv);
@@ -372,8 +378,38 @@ if (page({ active: 'entity-rules.html', opt: OPT, title: 'Entity rules', crumbs:
   /* The version being replaced ends the day before the new one starts (RUL-03). */
   function endPriorNow(r, nv, ch) {
     (nv.endPrior || []).forEach(id => { const v = db.ruleVersions.find(x => x.id === id); if (!v) return;
-      const old = period(v); v.to = dayBefore(nv.from); if (nv.from <= vToday(nv)) v.status = 'Superseded';
+      const old = period(v); nv.endPriorWas = Object.assign({}, nv.endPriorWas, { [v.id]: v.to || '' });
+      v.to = dayBefore(nv.from); if (nv.from <= vToday(nv)) v.status = 'Superseded';
       ch.push([`Version ${v.version} period`, old, period(v) + (v.status === 'Superseded' ? ' (superseded)' : '')]); });
+  }
+
+  /* A scheduled version that is ended or deleted before it starts gives the version it replaced its old end date back. */
+  const restorable = v => Object.entries(v.endPriorWas || {}).map(([id, to]) => [db.ruleVersions.find(x => x.id === id), to]).filter(([p]) => p && !['Superseded', 'Inactive'].includes(p.status) && p.to === dayBefore(v.from));
+  const restoreNotes = v => notStarted(v) ? restorable(v).map(([p, to]) => `Version ${p.version} gets its old end date back: ${to ? fmtDate(to) : 'open-ended'}.`) : [];
+  function undoEndPrior(v, ch) {
+    restorable(v).forEach(([p, to]) => { const old = period(p); p.to = to; ch && ch.push([`Version ${p.version} period`, old, period(p)]); });
+  }
+  /* Delete a version that has not started. Started versions are ended instead, so their history stays (ADM-05). */
+  function deleteVersion(r, v) {
+    const act = v.status === 'Draft' ? 'add' : 'edit';
+    if (!UI.guard(OPT, act, 'deleting a rule version')) return;
+    if (!inScope(UI.scopeFor(OPT, act), v.scope, v.scopeId)) { toast('This version is outside your organizational scope.', 'err'); return; }
+    if (!notStarted(v)) { toast('This version has started. End it instead.', 'err'); return; }
+    confirm({ title: `Delete ${r.name}, version ${v.version}?`, tone: 'danger', icon: 'trash-2', confirm: 'Delete', reason: true,
+      body: `${esc(scopeName(v))}: ${esc(fmtVal(r, v.value))}, ${esc(period(v))}. This version has not started, so it is removed. The audit history is kept.`,
+      impact: restoreNotes(v).map(esc),
+      onConfirm: function apply(reason) {
+        if (!UI.guard(OPT, act, 'deleting a rule version')) return;
+        const rec = db.ruleVersions.find(x => x.id === v.id);
+        if (!rec || !notStarted(rec)) { toast('This version has changed. Nothing was deleted.', 'err'); draw(); return; }
+        if (UI.simulatedFailure()) { UI.failure('The version was not deleted.', () => apply(reason)); return; }
+        const ch = [['Version ' + rec.version, `${fmtVal(r, rec.value)}, ${period(rec)} (${shownStatus(rec)})`, 'Deleted']];
+        undoEndPrior(rec, ch);
+        db.ruleVersions.forEach(x => { if (x.priorVersionId === rec.id) x.priorVersionId = rec.priorVersionId || null; });
+        db.ruleVersions.splice(db.ruleVersions.indexOf(rec), 1);
+        save(); audit('Rule version deleted', 'Entity rule', { id: rec.id, label: `${r.key} (${scopeName(rec)})` }, ch, { reason });
+        toast(`${r.name}: version ${rec.version} deleted`); draw();
+      } });
   }
 
   function review(r, v) {

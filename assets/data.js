@@ -251,10 +251,12 @@
         { id: 'admin.org.rules', name: 'Entity Rule Screen', acts: ['add', 'edit', 'view', 'approve'], page: 'entity-rules.html', icon: 'sliders-horizontal' } ] },
       { id: 'admin.masters', name: 'Masters', opts: [
         { id: 'admin.masters.dept', name: 'Department Master', acts: CRUD.concat(['admin']), page: 'departments.html', icon: 'layers' },
-        { id: 'admin.masters.wh', name: 'Warehouse Master', acts: CRUD.concat(['admin']), page: 'warehouses.html', icon: 'warehouse' } ] },
+        { id: 'admin.masters.wh', name: 'Warehouse Master', acts: CRUD.concat(['admin']), page: 'warehouses.html', icon: 'warehouse' },
+        { id: 'admin.masters.feed', name: 'Master Data (demo feed)', acts: ['add', 'edit', 'view', 'admin'], page: 'masterdata.html', icon: 'book-open' } ] },
       { id: 'admin.security', name: 'Security', opts: [
         { id: 'admin.security.roles', name: 'Role Master', acts: CRUD.concat(['approve', 'admin']), page: 'roles.html', icon: 'shield' },
         { id: 'admin.security.users', name: 'User Master', acts: CRUD.concat(['admin']), page: 'users.html', icon: 'users' },
+        { id: 'admin.users.hrfeed', name: 'HR Employees (demo feed)', acts: ['add', 'edit', 'view', 'admin'], page: 'employees.html', icon: 'id-card' },
         { id: 'admin.security.mapping', name: 'Access Mapping', acts: ['add', 'edit', 'view', 'cancel', 'approve'], page: 'access-mapping.html', icon: 'key-round' } ] },
       { id: 'admin.system', name: 'System', opts: [
         { id: 'admin.system.settings', name: 'App Settings', acts: ['view', 'edit', 'approve'], page: 'settings.html', icon: 'settings' } ] },
@@ -291,10 +293,10 @@
   modules.find(m => m.id === 'admin').subs.forEach(s => s.opts.forEach(o => { allAdmin[o.id] = o.acts.slice(); }));
   const pick = (ids, acts) => ids.reduce((m, id) => (m[id] = acts, m), {});
   const roles = [
-    { id: 'ro_sys', code: 'SYS_ADMIN', adminLevel: 'System', name: 'System Administrator', scope: 'System', companyId: null, status: 'Active', protected: true, privileged: true, owner: 'Tibbi IT Governance', description: 'Setup and privileged configuration. Protected role.', perms: Object.assign({}, allAdmin), updatedBy: 'System Setup', updatedAt: '2026-10-01 08:00', version: 1 },
+    { id: 'ro_sys', code: 'SYS_ADMIN', adminLevel: 'System', name: 'System Administrator', scope: 'System', companyId: null, status: 'Active', protected: true, privileged: true, owner: 'IT Governance', description: 'Setup and privileged configuration. Protected role.', perms: Object.assign({}, allAdmin), updatedBy: 'System Setup', updatedAt: '2026-10-01 08:00', version: 1 },
     { id: 'ro_coadm', code: 'CO_ADMIN', adminLevel: 'Company', name: 'Company Administrator', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: true, owner: 'Fahad Al-Sabah', description: 'Approved company and branch maintenance.', perms: Object.assign(pick(['admin.org.company', 'admin.masters.dept', 'admin.masters.wh'], ['add', 'edit', 'view', 'print']), pick(['admin.org.rules'], ['view']), pick(['admin.reports.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-04 10:20', version: 3 },
     { id: 'ro_bradm', code: 'BR_ADMIN', adminLevel: 'Branch', name: 'Branch Administrator', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Fahad Al-Sabah', description: 'Branch masters for assigned branches.', perms: Object.assign(pick(['admin.masters.dept', 'admin.masters.wh'], ['add', 'edit', 'view']), pick(['admin.org.company'], ['view']), pick(['admin.reports.view'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-04 10:25', version: 2 },
-    { id: 'ro_access', code: 'ACCESS_ADMIN', adminLevel: 'Company', name: 'Access Administrator', scope: 'System', companyId: null, status: 'Active', protected: false, privileged: true, owner: 'Tibbi IT Governance', description: 'User and access administration.', perms: Object.assign(pick(['admin.security.users'], ['add', 'edit', 'view', 'print', 'admin']), pick(['admin.security.mapping'], ['add', 'edit', 'view', 'cancel']), pick(['admin.security.roles'], ['view']), pick(['admin.reports.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-06 14:00', version: 4 },
+    { id: 'ro_access', code: 'ACCESS_ADMIN', adminLevel: 'Company', name: 'Access Administrator', scope: 'System', companyId: null, status: 'Active', protected: false, privileged: true, owner: 'IT Governance', description: 'User and access administration.', perms: Object.assign(pick(['admin.security.users'], ['add', 'edit', 'view', 'print', 'admin']), pick(['admin.security.mapping'], ['add', 'edit', 'view', 'cancel']), pick(['admin.security.roles'], ['view']), pick(['admin.reports.view'], ['view', 'print'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-06 14:00', version: 4 },
     { id: 'ro_audit', code: 'AUDITOR', adminLevel: 'System', name: 'Auditor', scope: 'System', companyId: null, status: 'Active', protected: false, privileged: false, owner: 'Internal Audit', description: 'Read-only audit and permitted reports.', perms: Object.assign(pick(['admin.reports.view'], ['view', 'print']), pick(['admin.reports.audit'], ['view']), pick(['admin.security.roles', 'admin.security.users', 'admin.org.company'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-06 14:05', version: 1 },
     { id: 'ro_doc', code: 'DOCTOR', adminLevel: 'Branch', name: 'Doctor', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Medical Director', description: 'Clinical consultation and orders.', perms: Object.assign(pick(['emr.consult.note', 'emr.consult.rx'], ['add', 'edit', 'view', 'print']), pick(['emr.consult.orders'], ['add', 'edit', 'view', 'cancel']), pick(['appointments.book.slot'], ['view']), pick(['lab.work.result', 'radiology.exam.report'], ['view']), pick(['nursing.ward.vitals'], ['view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:00', version: 2 },
     { id: 'ro_nurse', code: 'NURSE', adminLevel: 'Branch', name: 'Staff Nurse', scope: 'Company', companyId: 'co_01', status: 'Active', protected: false, privileged: false, owner: 'Director of Nursing', description: '', perms: Object.assign(pick(['nursing.ward.vitals', 'nursing.ward.handover'], ['add', 'edit', 'view']), pick(['nursing.ward.mar'], ['add', 'view', 'verify']), pick(['emr.consult.note'], ['view']), pick(['material.stock.req'], ['add', 'view'])), updatedBy: 'Sara Al-Mutairi', updatedAt: '2026-11-08 11:10', version: 1 },
@@ -487,5 +489,41 @@
   /* Password reset links (LOG-02, LOG-08): single use, expire after the Entity Rule lifetime. */
   const resetTokens = [];
 
-  window.SEED = { TODAY, pendingChanges, resetTokens, companies, branches, clinics, employees, accounts, departments, warehouses, modules, ACTIONS: A, ACTION_KEYS: ALL, roles, languages, profileServices: services, classifications, users, assignments, associations, rules, ruleVersions, audit, loginEvents, resetTrail, reports, support: { phone: '+965 2222 1999', email: 'it.helpdesk@tibbihealth.example', hours: 'Sunday to Thursday, 7:00 to 19:00. Out of hours: extension 1999.' } };
+  /* Starter sets for a new company (Master Data demo feed): chart of accounts and clinic catalogue.
+   * Shared with masters.js ("Add standard accounts / clinics") and used for the handed-over Aayush hospital. */
+  const MASTER_SETS = {
+    ACCOUNTS: [
+      ['4000', 'Operating Revenue (header)', 'Revenue', false], ['4100', 'OPD Consultation Revenue', 'Revenue', true], ['4110', 'OPD Procedure Revenue', 'Revenue', true],
+      ['4200', 'IPD Room and Board Revenue', 'Revenue', true], ['4210', 'IPD Surgical Revenue', 'Revenue', true], ['5000', 'Operating Expenses (header)', 'Expense', false],
+      ['5100', 'OPD Clinical Supplies', 'Expense', true], ['5110', 'OPD Staff Cost', 'Expense', true], ['5200', 'IPD Consumables', 'Expense', true], ['5210', 'IPD Nursing Cost', 'Expense', true],
+    ],
+    CLINICS: [['GP', 'General Practice'], ['IM', 'Internal Medicine'], ['PED', 'Paediatrics'], ['CARD', 'Cardiology'], ['ORTH', 'Orthopaedics'], ['OBG', 'Obstetrics and Gynaecology'], ['ENT', 'ENT'], ['DERM', 'Dermatology'], ['GS', 'General Surgery']],
+  };
+  window.MASTER_SETS = MASTER_SETS;
+
+  /* Client demo: the "handed-over" Aayush hospital (SCP-04). The developer sets up the company, one branch, one
+   * Administration department and the first Super Admin; the hospital's super admin builds everything else.
+   * Sign in as aayush / 12345678. ui.js adds these records to databases saved before they existed (migration aayush-v1). */
+  const AY = 'co_aay', AYB = 'br_aay_main', AYD = 'dp_aay_adm', AYAT = '2026-12-01 09:00';
+  const ayStamp = { createdBy: 'System Setup', createdAt: AYAT, updatedBy: 'System Setup', updatedAt: AYAT, version: 1 };
+  const AAYUSH = {
+    companies: [Object.assign({ id: AY, code: 'AAYUSH', name: 'Aayush', nameAr: 'آيوش', legalName: 'Aayush Hospital', regRef: 'CR-700101', status: 'Active', timezone: 'Asia/Kuwait', language: 'English', contactName: 'Aayush Super Admin', phone: '+965 2250 1000', email: 'info@aayush.example', website: 'https://aayush.example', address: { line1: 'Fahad Al-Salem Street', line2: '', city: 'Kuwait City', region: 'Capital', postal: '15000', country: 'Kuwait' }, social: [], logo: false, kind: 'Hospital' }, ayStamp)],
+    branches: [Object.assign({ id: AYB, companyId: AY, code: 'MAIN', name: 'Aayush Main Hospital', nameAr: 'مستشفى آيوش الرئيسي', siteType: 'Hospital', status: 'Active', timezone: 'Asia/Kuwait', language: 'English', phone: '+965 2250 1100', email: 'main@aayush.example', website: '', regRef: 'MOH-H-7001', address: { line1: 'Fahad Al-Salem Street', line2: '', city: 'Kuwait City', region: 'Capital', postal: '15000', country: 'Kuwait' }, social: [], overrides: [] }, ayStamp)],
+    departments: [Object.assign({ id: AYD, companyId: AY, branchId: AYB, code: 'ADM', name: 'Administration', type: 'Admin', settings: [], hodEmpId: null, hodSource: 'HR', clinicIds: [], status: 'Active', description: 'Hospital administration.', acc: { opdRev: 'NA', opdExp: 'NA', ipdRev: 'NA', ipdExp: 'NA' }, flags: { a: false, b: false, c: '' } }, ayStamp)],
+    accounts: MASTER_SETS.ACCOUNTS.map(r => ({ id: 'ac_aay_' + r[0], companyId: AY, code: r[0], name: r[1], kind: r[2], posting: r[3], status: 'Active' })),
+    clinics: MASTER_SETS.CLINICS.map(r => ({ id: 'cl_aay_' + r[0].toLowerCase(), companyId: AY, code: r[0], name: r[1], status: 'Active' })),
+    roles: [Object.assign({ id: 'ro_aay_super', code: 'HOSP_SUPER_ADMIN', adminLevel: 'Company', name: 'Hospital Super Admin', scope: 'Company', companyId: AY, status: 'Active', protected: true, privileged: true, owner: 'Aayush Hospital', description: 'First administrator handed over with the hospital system: every Administration screen and action for the Aayush company.', perms: Object.assign({}, allAdmin) }, ayStamp)],
+    users: [Object.assign({ id: 'us_aay_admin', login: 'aayush', displayName: 'Aayush Super Admin', type: 'Non Employee', empId: null, email: 'admin@aayush.example', mobile: '+965 9950 1000', authSource: 'Local', status: 'Active', activeFrom: '2026-12-01', activeTo: '', classification: 'Administrator', isDoctor: false, isNurse: false, isTech: false, admitting: false, mobileDisplay: false, blocked: false, blockReason: '', expiry: '', languages: ['English'], services: [], details: 'First Super Admin handed over by the developer (SCP-04).', education: '', flags: { a: false, b: false, c: '' }, lastLogin: '', mfa: false, mfaExempt: true, hasPhoto: false, hasSignature: false, firstLogin: false, demoPassword: '12345678' }, ayStamp)],
+    assignments: [{ id: 'as_aay_01', userId: 'us_aay_admin', companyId: AY, branchId: AYB, deptId: AYD, clinicId: null, warehouseId: null, roleId: 'ro_aay_super', from: '2026-12-01', to: '', status: 'Active', grantor: 'System Setup', reason: 'First Super Admin at hand-over (SCP-04)', at: AYAT, isDefault: true, createdBy: 'System Setup', createdAt: AYAT }],
+    audit: [{ id: 'ev_aay_01', at: '2026-12-01 09:00:00', actor: 'System Setup', action: 'First administrator provisioned', entity: 'User', recordId: 'us_aay_admin', record: 'aayush', scope: 'AAYUSH / MAIN', outcome: 'Success', reason: 'Hospital system handed over (SCP-04)', source: 'Setup', changes: [['Role', '', 'HOSP_SUPER_ADMIN'], ['Context', '', 'AAYUSH / MAIN / Administration']] }],
+  };
+  window.SEED_AAYUSH = AAYUSH;
+  companies.push(...AAYUSH.companies); branches.push(...AAYUSH.branches); departments.push(...AAYUSH.departments);
+  accounts.push(...AAYUSH.accounts); clinics.push(...AAYUSH.clinics); roles.push(...AAYUSH.roles); users.push(...AAYUSH.users);
+  assignments.push(...AAYUSH.assignments); audit.unshift(...AAYUSH.audit);
+  const seedMigrations = ['aayush-v1'];
+
+  const deptTypes = [{ code: 'Admin', name: 'Admin', status: 'Active' }, { code: 'Clinical', name: 'Clinical', status: 'Active' }, { code: 'XYZ', name: 'Third category', status: 'To be confirmed' }];
+  const deptSettings = [{ code: 'OPD', name: 'OPD', status: 'Active' }, { code: 'IPD', name: 'IPD', status: 'Active' }, { code: 'Day Case', name: 'Day Case', status: 'Active' }, { code: 'XYZ', name: 'Fourth setting', status: 'To be confirmed' }];
+  window.SEED = { TODAY, deptTypes, deptSettings, seedMigrations, pendingChanges, resetTokens, companies, branches, clinics, employees, accounts, departments, warehouses, modules, ACTIONS: A, ACTION_KEYS: ALL, roles, languages, profileServices: services, classifications, users, assignments, associations, rules, ruleVersions, audit, loginEvents, resetTrail, reports, support: { phone: '+965 2222 1999', email: 'it.helpdesk@tibbiorbit.example', hours: 'Sunday to Thursday, 7:00 to 19:00. Out of hours: extension 1999.' } };
 })();

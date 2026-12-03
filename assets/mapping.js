@@ -19,7 +19,7 @@
     const mine = db.assignments.filter(a => a.userId === u.id);
     if (mine.some(a => s.branch(a.branchId))) return true;
     const e = u.empId && L.emp(u.empId);
-    return !mine.length && !!(e && e.branchId && s.branch(e.branchId));
+    return !mine.length && (!!(e && e.branchId && s.branch(e.branchId)) || !!(u.branchId && s.branch(u.branchId)));
   }
   function myLevel(a) { const s = scope('add'); if (s.all) return 'System'; if (a && a.companyId && s.wholeCompany(a.companyId)) return 'Company'; return 'Branch'; }
   const RANK = { Branch: 1, Company: 2, System: 3 };
@@ -64,7 +64,10 @@
     }
     // 9-F7, MAP-10: a default context must resolve to a valid assignment.
     if (a.isDefault && !Object.keys(errs).length) {
-      const st = assignmentUsable(Object.assign({}, a, { status: 'Active' }));
+      // MAP-10: the default is about the context tuple, so the account's own state (for example a new account that is
+      // still pending activation) does not stop it; the account check runs at sign-in.
+      let st = assignmentUsable(Object.assign({}, a, { status: 'Active' }));
+      if (!st.ok && /^User:/.test(st.why)) { const t = todayIn(a.branchId); st = a.from > t ? { ok: false, why: 'Starts ' + fmtDate(a.from) } : a.to && a.to < t ? { ok: false, why: 'Expired ' + fmtDate(a.to) } : { ok: true, why: 'Active' }; }
       const future = a.from > todayIn(a.branchId) && /^Starts/.test(st.why);
       const otherUsable = db.assignments.some(x => x.userId === a.userId && x.id !== a.id && assignmentUsable(x).ok);
       if (!st.ok && !(future && !otherUsable)) errs.mDef = future ? 'A future assignment can be the default only when the user has no usable assignment today.' : 'The default must be a valid assignment: ' + st.why + '.';
@@ -293,7 +296,7 @@
         function drawRoles() {
           const host = s('mRole'); if (!host || existing) return;
           const q = (s('mRoleQ').value || '').trim().toLowerCase();
-          const list = db.roles.filter(r => (r.scope === 'System' || r.companyId === a.companyId) && (!q || (r.name + ' ' + r.code).toLowerCase().includes(q)))
+          const list = db.roles.filter(r => (r.scope === 'System' ? (scope('view').all || !r.protected) : r.companyId === a.companyId) && (!q || (r.name + ' ' + r.code).toLowerCase().includes(q)))
             .map(r => { const why = r.status !== 'Active' ? 'Inactive role' : a.companyId ? roleAuthority(r, a) : ''; return { r, why }; })
             .sort((x, y) => (!!x.why - !!y.why) || x.r.name.localeCompare(y.r.name));
           host.innerHTML = list.length ? list.map(({ r, why }) => `<button type="button" class="mx-pick ${a.roleId === r.id ? 'on' : ''}" data-r="${r.id}" ${why ? 'disabled' : ''} title="${esc(why || r.description || '')}" role="option" aria-selected="${a.roleId === r.id}"><span class="tile ${r.privileged ? 't-lilac' : 't-sky'}">${icon(r.privileged ? 'shield' : 'key-round')}</span><span class="grow"><b>${esc(r.name)}</b><span>${why ? esc(why.length > 60 ? 'Beyond your grant authority' : why) : esc(UI.adminLevel(r) + ' level' + (r.privileged ? ' · privileged' : ''))}</span></span></button>`).join('')
@@ -461,6 +464,36 @@
         toast('Assignment revoked'); onDone && onDone(); } });
   }
 
+  /* MAP-08, ADM-05: an assignment that has authorized access is kept for history; it can only be revoked or end-dated.
+   * One that never started (effective from is still in the future) never authorized anything, so it may be removed. */
+  const neverStarted = a => !!a && !!a.from && a.from > todayIn(a.branchId);
+  const canRemove = a => !!a && can(OPT, 'cancel') && inScope(a, 'cancel');
+  function remove(a, onDone) {
+    a = db.assignments.find(x => x.id === a.id) || a;
+    if (!canRemove(a)) { toast('You do not have permission to delete this assignment.', 'err'); return; }
+    if (pendingTouches(a.id)) { toast(`A change to this assignment is waiting for approval (${pendingTouches(a.id).no}). Decide it first.`, 'err'); return; }
+    if (!neverStarted(a)) {
+      confirm({ title: 'Cannot delete this assignment', tone: 'warn', icon: 'triangle-alert', body: `${esc(L.uName(a.userId))} · <b>${esc(L.rName(a.roleId))}</b> in ${esc(tupleText(a))} started on ${fmtDate(a.from)}, so it is kept as grant history (MAP-08).`,
+        impact: ['Only an assignment that has not started yet can be deleted', a.status === 'Active' ? 'Revoke it to stop access now, or edit its validity to end it on a date' : 'It is already revoked and stays in the history'],
+        confirm: a.status === 'Active' ? 'Revoke instead' : 'OK', cancel: 'Close', onConfirm: () => { if (a.status === 'Active') revoke(a, onDone); } });
+      return;
+    }
+    confirm({ title: 'Delete this assignment?', icon: 'trash-2', body: `${esc(L.uName(a.userId))} · <b>${esc(L.rName(a.roleId))}</b> in ${esc(tupleText(a))}. It would start on ${fmtDate(a.from)} and has never authorized access.`,
+      impact: ['The assignment is removed; nothing it granted was ever used', a.isDefault ? 'It is the default context: the user chooses another one at the next sign-in' : null, 'The audit log keeps the deletion'].filter(Boolean),
+      reason: true, confirm: 'Delete',
+      onConfirm: (reason) => {
+        if (!UI.guard(OPT, 'cancel', 'deleting an assignment')) return;
+        const live = db.assignments.find(x => x.id === a.id);
+        if (!live || !neverStarted(live)) { toast('This assignment has started and can no longer be deleted.', 'err'); return; }
+        if (UI.simulatedFailure()) { UI.failure('The assignment was not deleted.', () => remove(a, onDone)); return; }
+        const label = labelOf(live);
+        db.assignments.splice(db.assignments.indexOf(live), 1); save();
+        audit('Assignment deleted (never started)', 'Access mapping', { id: live.id, label }, [['Assignment', label, ''], ['Effective from', live.from, '']], { reason });
+        audit('Assignment deleted (never started)', 'User', { id: live.userId, label: (L.user(live.userId) || {}).login || '' }, [['Assignment', label, '']], { reason });
+        toast('Assignment deleted'); onDone && onDone();
+      } });
+  }
+
   /* MAP-07 */
   function effective(userId, ctx) {
     const asg = db.assignments.filter(a => a.userId === userId && ctxKey(a) === ctxKey(ctx));
@@ -496,7 +529,7 @@
     const kv = (k, v) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
     drawer({ title: 'Assignment', sub: esc(u.displayName || '') + ' · ' + esc(r ? r.name : ''), wide: true,
       body: `<div class="mx-head"><span class="avatar" translate="no">${esc(UI.initials(u.displayName))}</span><div class="grow"><b>${esc(u.displayName || '')}</b><span class="small muted">${esc(u.login || '')}</span></div>${statusBadge(a)}${a.isDefault ? `<span class="tag"><span class="mx-star">${icon('star')}</span> Default</span>` : ''}</div>
-        <div class="mx-acts">${canE ? `<button class="btn" data-x="edit">${icon('pencil')} Edit validity</button>` : ''}<button class="btn" data-x="eff">${icon('eye')} Effective permissions</button>${can('admin.reports.audit', 'view') ? `<button class="btn" data-x="hist">${icon('history')} History</button>` : ''}<a class="btn" href="user.html?id=${esc(a.userId)}&tab=access">${icon('user')} Open user</a><span class="grow"></span>${canR ? `<button class="btn danger" data-x="rv">${icon('ban')} Revoke</button>` : ''}${canG ? `<button class="btn primary" data-x="rg">${icon('rotate-ccw')} Grant again</button>` : ''}</div>
+        <div class="mx-acts">${canE ? `<button class="btn" data-x="edit">${icon('pencil')} Edit validity</button>` : ''}<button class="btn" data-x="eff">${icon('eye')} Effective permissions</button>${can('admin.reports.audit', 'view') ? `<button class="btn" data-x="hist">${icon('history')} History</button>` : ''}<a class="btn" href="user.html?id=${esc(a.userId)}&tab=access">${icon('user')} Open user</a><span class="grow"></span>${canR ? `<button class="btn danger" data-x="rv">${icon('ban')} Revoke</button>` : ''}${canRemove(a) && (a.status === 'Active' || neverStarted(a)) ? `<button class="btn danger" data-x="del">${icon('trash-2')} Delete</button>` : ''}${canG ? `<button class="btn primary" data-x="rg">${icon('rotate-ccw')} Grant again</button>` : ''}</div>
         ${p ? `<div class="callout warn" style="margin:10px 0">${icon('clock')}<span>A change to this assignment is waiting for approval (${esc(p.no)}). It cannot be edited until it is decided.</span></div>` : ''}
         ${!st.ok && a.status === 'Active' ? `<div class="callout warn" style="margin:10px 0">${icon('triangle-alert')}<span>This assignment does not authorize now: ${esc(st.why)}.</span></div>` : ''}
         <div class="psec"><div class="psec-h">${icon('building-2')} Context</div><div style="margin-bottom:12px">${ctxChips(a, { full: true })}</div>
@@ -512,6 +545,7 @@
         on('eff', () => effective(a.userId, a));
         on('hist', () => UI.historyDrawer(a.id, labelOf(a)));
         on('rv', () => revoke(a, onDone));
+        on('del', () => remove(a, onDone));
         on('rg', () => assignmentDrawer(null, null, onDone, { userId: a.userId, companyId: a.companyId, branchId: a.branchId, deptId: a.deptId, clinicId: a.clinicId, warehouseId: a.warehouseId, roleId: a.roleId, from: todayIn(a.branchId), to: '', isDefault: false }));
       } });
   }
@@ -594,6 +628,6 @@
     setTimeout(() => { document.addEventListener('mousedown', outside); document.addEventListener('keydown', key, true); window.addEventListener('scroll', gone, true); }, 0);
   }
 
-  window.Mapping = { assignmentDrawer, revoke, effective, endDate, validate, roleAuthority, inScope, userInScope, scope, todayIn, overlaps, approvalsPanel, pendingTouches, labelOf, isPriv,
+  window.Mapping = { assignmentDrawer, revoke, remove, canRemove, neverStarted, effective, endDate, validate, roleAuthority, inScope, userInScope, scope, todayIn, overlaps, approvalsPanel, pendingTouches, labelOf, isPriv,
     detail, ctxChips, rolePill, validity, daysLeft, stateOf, statusBadge, chipMenu, visibleRequests, addDays };
 })();

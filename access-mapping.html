@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Access Mapping · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script><script src="assets/mapping.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script><script src="assets/mapping.js?v=2f72ac55f0"></script>
 <style>
 .am-notes { display: grid; gap: 8px; margin-bottom: 14px; }
 .am-notes:empty { display: none; }
@@ -53,10 +53,11 @@ const cos = db.companies.filter(c => SC.company(c.id)), brs = db.branches.filter
 const MENUS = [
   { k: 'co', label: 'Company', all: 'All companies', opts: () => cos.map(c => [c.id, c.code + ' · ' + c.name]), test: (a, v) => a.companyId === v },
   { k: 'br', label: 'Branch', all: 'All branches', opts: () => brs.filter(b => !F.co || b.companyId === F.co).map(b => [b.id, b.name]), test: (a, v) => a.branchId === v },
-  { k: 'role', label: 'Role', all: 'All roles', opts: () => db.roles.filter(r => r.scope === 'System' || SC.company(r.companyId)).map(r => [r.id, r.name]), test: (a, v) => a.roleId === v },
+  { k: 'role', label: 'Role', all: 'All roles', opts: () => db.roles.filter(r => UI.roleVisible(r, SC)).map(r => [r.id, r.name]), test: (a, v) => a.roleId === v },
   { k: 'dp', label: 'Department', all: 'All departments', opts: () => db.departments.filter(d => SC.branch(d.branchId) && (!F.br || d.branchId === F.br)).map(d => [d.id, d.name + ' (' + L.branch(d.branchId).code + ')']), test: (a, v) => a.deptId === v }];
 const menuFiltered = () => scoped().filter(a => MENUS.every(m => !F[m.k] || m.test(a, F[m.k])));
-const rowsNow = () => menuFiltered().filter(a => (!F.status || stateOf(a)[0] === F.status) && (!F.quick || QUICK[F.quick].test(a)));
+/* Newest grants first, so a grant made a moment ago is on the first page. */
+const rowsNow = () => menuFiltered().filter(a => (!F.status || stateOf(a)[0] === F.status) && (!F.quick || QUICK[F.quick].test(a))).reverse();
 const searchText = a => [L.uName(a.userId), L.user(a.userId).login, L.rName(a.roleId), L.role(a.roleId).code, L.dName(a.deptId), L.bName(a.branchId), L.clName(a.clinicId), L.wName(a.warehouseId), a.grantor].join(' ');
 
 if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Access Mapping']],
@@ -104,7 +105,7 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
       { label: 'Role', cls: 'am-role', render: a => Mapping.rolePill(L.role(a.roleId)), sort: a => L.rName(a.roleId) },
       { label: 'Validity', cls: 'am-val', render: a => Mapping.validity(a), sort: a => a.from },
       { label: 'Status', render: a => { const p = Mapping.pendingTouches(a.id); return `<div class="am-st">${Mapping.statusBadge(a)}${a.isDefault ? `<span class="mx-star" title="Default context" aria-label="Default context">${icon('star')}</span>` : ''}${p ? `<span class="badge b-warn" title="${esc(p.no)}">Change pending</span>` : ''}</div>`; }, sort: a => stateOf(a)[1] },
-      { label: '', cls: 'actions', render: a => `<span class="row-acts">${a.status === 'Active' && canEdit && Mapping.inScope(a, 'edit') ? `<button class="btn sm ghost" data-ed="${a.id}" title="Edit validity" aria-label="Edit validity">${icon('pencil')}</button>` : ''}${selectable(a) ? `<button class="btn sm ghost" data-rv="${a.id}" title="Revoke" aria-label="Revoke">${icon('ban')}</button>` : ''}${a.status !== 'Active' && canAdd && Mapping.inScope(a, 'add') ? `<button class="btn sm ghost" data-rg="${a.id}" title="Grant again as a new assignment" aria-label="Grant again">${icon('rotate-ccw')}</button>` : ''}</span>` },
+      { label: '', cls: 'actions', render: a => `<span class="row-acts">${a.status === 'Active' && canEdit && Mapping.inScope(a, 'edit') ? `<button class="btn sm ghost" data-ed="${a.id}" title="Edit validity" aria-label="Edit validity">${icon('pencil')}</button>` : ''}${selectable(a) ? `<button class="btn sm ghost" data-rv="${a.id}" title="Revoke" aria-label="Revoke">${icon('ban')}</button>` : ''}${a.status !== 'Active' && canAdd && Mapping.inScope(a, 'add') ? `<button class="btn sm ghost" data-rg="${a.id}" title="Grant again as a new assignment" aria-label="Grant again">${icon('rotate-ccw')}</button>` : ''}${Mapping.canRemove(a) && (a.status === 'Active' || Mapping.neverStarted(a)) ? `<button class="btn sm ghost danger" data-del="${a.id}" title="Delete" aria-label="Delete assignment">${icon('trash-2')}</button>` : ''}</span>` },
     ],
     afterDraw: (tb, slice) => {
       const find = id => db.assignments.find(a => a.id === id);
@@ -112,6 +113,7 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
       $$('[data-eff]', tb).forEach(b => b.addEventListener('click', () => { const a = find(b.dataset.eff); Mapping.effective(a.userId, a); }));
       $$('[data-ed]', tb).forEach(b => b.addEventListener('click', () => Mapping.assignmentDrawer(find(b.dataset.ed), null, refresh)));
       $$('[data-rv]', tb).forEach(b => b.addEventListener('click', () => Mapping.revoke(find(b.dataset.rv), refresh)));
+      $$('[data-del]', tb).forEach(b => b.addEventListener('click', () => Mapping.remove(find(b.dataset.del), refresh)));
       $$('[data-rg]', tb).forEach(b => b.addEventListener('click', () => { const a = find(b.dataset.rg); Mapping.assignmentDrawer(null, null, refresh, { userId: a.userId, companyId: a.companyId, branchId: a.branchId, deptId: a.deptId, clinicId: a.clinicId, warehouseId: a.warehouseId, roleId: a.roleId, from: Mapping.todayIn(a.branchId), to: '', isDefault: false }); }));
       syncAll(slice);
     },
@@ -247,7 +249,7 @@ if (page({ active: 'access-mapping.html', opt: OPT, title: 'Access Mapping', cru
   const mo = $('#more'); if (mo) mo.addEventListener('click', () => moreMenu(mo));
   const n = $('#new'); if (n) n.addEventListener('click', () => Mapping.assignmentDrawer(null, null, refresh));
   /* ?new=1 opens the Grant access panel when the user may grant. */
-  if (UI.param('new') === '1') { if (canAdd) Mapping.assignmentDrawer(null, null, refresh); else toast('You do not have permission to grant access.', 'err'); }
+  if (UI.param('new') === '1') { if (canAdd) Mapping.assignmentDrawer(null, (UI.param('user') && UI.L.user(UI.param('user'))) ? UI.param('user') : null, refresh); else toast('You do not have permission to grant access.', 'err'); }
 }
 </script>
 </body>
