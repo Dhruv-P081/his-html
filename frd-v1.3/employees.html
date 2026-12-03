@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HR Employees · Tibbi Orbit</title>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
+<style>
+/* Layout glue only. Visual components come from the Design v2 section of styles.css. */
+.nowrap { white-space: nowrap; }
+.edu { max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<script>
+/* HR Employees (demo feed). In production employees come from the HR module (SOW Module 12) and HIS only reads them
+ * (USR-09, USR-10). This screen stands in for that feed so testers can add employees, record a leaving date or a
+ * separation and a rehire, and watch the linked user follow USR-11 to USR-15. */
+const { db, save, $, $$, icon, esc, page, can, table, drawer, field, showErrors, badge, L, toast, audit, uid, fmtDate, confirm, today, nowStamp } = UI;
+const OPT = 'admin.users.hrfeed';
+const SC = UI.scopeFor(OPT, 'view'), SCADD = UI.scopeFor(OPT, 'add'), SCEDIT = UI.scopeFor(OPT, 'edit'), SCADM = UI.scopeFor(OPT, 'admin');
+const canAdd = can(OPT, 'add') && (SCADD.all || SCADD.branches.size > 0);
+const canEditE = e => can(OPT, 'edit') && SCEDIT.branch(e.branchId);
+const canDelE = e => can(OPT, 'admin') && SCADM.branch(e.branchId);
+const STATUSES = ['Active', 'Pending separation', 'Separated'];
+const usersOf = e => db.users.filter(u => u.empId === e.id);
+const linkedUser = e => { const l = usersOf(e); return l.find(u => u.status !== 'Inactive') || l[0] || null; };
+const hodOf = e => db.departments.filter(d => d.hodEmpId === e.id);
+/* Why an employee cannot be deleted (ADM-05: referenced records are never hard deleted). */
+function deleteBlockers(e) {
+  const out = [];
+  const us = usersOf(e); if (us.length) out.push(`Linked to user ${us.map(u => u.login).join(', ')}`);
+  const hd = hodOf(e); if (hd.length) out.push(`Head of department for ${hd.map(d => d.name).join(', ')}`);
+  return out;
+}
+function addDaysIso(d, n) { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); const p = v => String(v).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`; }
+/* Seed employees have no department field; the department they head is the best HR fact we have. */
+const deptOf = e => e.deptId || e.hrHodOf || null;
+const hrBadge = e => badge(e.hrStatus) + (e.hrAvailable === false ? ' <span class="badge b-warn">HR unavailable</span>' : '');
+
+if (page({ active: 'employees.html', opt: OPT, title: 'HR Employees (demo feed)', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['HR Employees (demo feed)']],
+  subtitle: 'The HR employee table that Employee users are linked to.',
+  actions: canAdd ? `<button class="btn primary" id="new">${icon('user-plus')} Add employee</button>` : '',
+  body: `<div class="callout warn" style="margin-bottom:14px">${icon('flask-conical')}<span><b>Demo only: in the live system this data comes from the HR module.</b> Use this screen to create the employees you need for testing, and to record a leaving date, a separation or a rehire. User Master reads these records the same way it will read HR.</span></div>
+  <div class="stats" id="stats"></div>
+  <div id="list"></div>` })) {
+
+  const F = { stat: '' };
+  const STATS = [
+    ['active', 'ok', 'user-check', 'Active', e => e.hrStatus === 'Active'],
+    ['pending', 'warn', 'clock', 'Pending separation', e => e.hrStatus === 'Pending separation'],
+    ['sep', 'err', 'user-x', 'Separated', e => e.hrStatus === 'Separated'],
+    ['nouser', 'info', 'user-plus', 'No user yet', e => !usersOf(e).length],
+  ];
+  const base = () => db.employees.filter(e => SC.branch(e.branchId));
+  function drawStats() {
+    const v = base();
+    $('#stats').innerHTML = STATS.map(([k, tone, ic, l, f]) => `<button class="stat ${F.stat === k ? 'on' : ''}" data-q="${k}" aria-pressed="${F.stat === k}"><span class="st-ico ${tone}">${icon(ic)}</span><div><div class="st-v">${v.filter(f).length}</div><div class="st-l">${l}</div></div></button>`).join('');
+    $$('#stats [data-q]').forEach(b => b.addEventListener('click', () => { F.stat = F.stat === b.dataset.q ? '' : b.dataset.q; refresh(); }));
+  }
+  const passes = e => !F.stat || STATS.find(s => s[0] === F.stat)[4](e);
+  function userCell(e) {
+    const u = linkedUser(e);
+    if (!u) return '<span class="small muted">No user</span>';
+    const link = can('admin.security.users', 'view') ? `<a href="user.html?id=${encodeURIComponent(u.id)}">${esc(u.login)}</a>` : esc(u.login);
+    return `<div class="small"><span class="mono">${link}</span><div>${badge(u.blocked ? 'Blocked' : u.status)}</div></div>`;
+  }
+  function rowActs(e) {
+    const b = [];
+    if (canEditE(e)) {
+      b.push(`<button class="btn sm ghost" data-ed="${e.id}" title="Edit" aria-label="Edit ${esc(e.empNo)}">${icon('pencil')}</button>`);
+      b.push(e.hrStatus === 'Active' ? `<button class="btn sm ghost" data-sep="${e.id}" title="Leaving date or separation" aria-label="Leaving date or separation for ${esc(e.empNo)}">${icon('user-x')}</button>`
+        : `<button class="btn sm ghost" data-sep="${e.id}" title="Change leaving date" aria-label="Change leaving date for ${esc(e.empNo)}">${icon('calendar-days')}</button><button class="btn sm ghost" data-re="${e.id}" title="Rehire or cancel separation" aria-label="Rehire ${esc(e.empNo)}">${icon('user-check')}</button>`);
+    }
+    if (canDelE(e)) b.push(`<button class="btn sm ghost danger" data-del="${e.id}" title="Delete" aria-label="Delete ${esc(e.empNo)}">${icon('trash-2')}</button>`);
+    return `<span class="row-acts">${b.join('')}</span>`;
+  }
+  const tbl = table($('#list'), {
+    searchPlaceholder: 'Search reference, name or job title', search: e => [e.empNo, e.name, e.designation, L.bName(e.branchId), L.dName(deptOf(e)), (linkedUser(e) || {}).login || ''].join(' '),
+    rows: () => base().filter(passes).reverse(), emptyIcon: 'id-card', empty: 'No employees match', pageSize: 12,
+    filters: [
+      { label: 'HR status', options: STATUSES.map(s => [s, s]), test: (e, v) => e.hrStatus === v },
+      { label: 'Branch', options: db.branches.filter(b => SC.branch(b.id)).map(b => [b.id, b.name]), test: (e, v) => e.branchId === v },
+      { label: 'User', options: [['yes', 'Has a user'], ['no', 'No user']], test: (e, v) => (v === 'yes') === !!usersOf(e).length },
+    ],
+    columns: [
+      { label: 'Reference', render: e => `<span class="mono">${esc(e.empNo)}</span>`, sort: e => e.empNo },
+      { label: 'Employee', render: e => `<div class="cell-main"><b>${esc(e.name)}</b><span>${esc(e.designation || '')}</span></div>`, sort: e => e.name },
+      { label: 'Branch and department', render: e => `<div class="small"><div>${esc(L.bName(e.branchId))}</div><span class="muted">${esc(L.dName(deptOf(e)) || 'No department')}</span>${e.hrHodOf && L.dept(e.hrHodOf) ? `<div><span class="tag"><span>Head of department</span> · ${esc(L.dept(e.hrHodOf).code)}</span></div>` : ''}</div>`, sort: e => L.bName(e.branchId) },
+      { label: 'Education', render: e => `<div class="small edu" title="${esc(e.education || '')}">${esc(e.education || '—')}</div>` },
+      { label: 'HR status and leaving date', render: e => `${badge(e.hrStatus)}${e.hrAvailable === false ? '<div style="margin-top:4px"><span class="badge b-warn">HR unavailable</span></div>' : ''}${e.lastWorkingDate ? `<div class="small nowrap" style="margin-top:4px"><span>Last day</span> ${fmtDate(e.lastWorkingDate)}</div>${e.separationAt ? `<div class="small muted"><span>HR time</span> ${esc(UI.fmtWhen(e.separationAt))}</div>` : ''}` : ''}`, sort: e => e.hrStatus + (e.lastWorkingDate || '') },
+      { label: 'Linked user', render: userCell, sort: e => (linkedUser(e) || {}).login || '~' },
+      { label: '', cls: 'actions', render: rowActs },
+    ],
+    onRow: e => openEmp(e),
+    afterDraw: tb => {
+      $$('[data-ed]', tb).forEach(b => b.addEventListener('click', () => edit(L.emp(b.dataset.ed))));
+      $$('[data-sep]', tb).forEach(b => b.addEventListener('click', () => separation(L.emp(b.dataset.sep))));
+      $$('[data-re]', tb).forEach(b => b.addEventListener('click', () => rehire(L.emp(b.dataset.re))));
+      $$('[data-del]', tb).forEach(b => b.addEventListener('click', () => remove(L.emp(b.dataset.del))));
+    },
+  });
+  function refresh() { drawStats(); tbl.redraw(); }
+  drawStats();
+
+  /* ---------- Detail panel ---------- */
+  function openEmp(e) {
+    e = L.emp(e.id); if (!e) return;
+    const us = usersOf(e);
+    const kv = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    drawer({ title: e.name, sub: `HR employee · <span class="mono">${esc(e.empNo)}</span>`, wide: true,
+      body: `<div class="row wrap" style="gap:8px;margin-bottom:14px">${hrBadge(e)}<span class="tag">${esc(e.designation || '')}</span></div>
+        <div class="psec"><div class="psec-h">HR record</div><dl class="kv2">
+          ${kv('Reference', `<span class="mono">${esc(e.empNo)}</span>`)}${kv('Name', esc(e.name))}${kv('Job title', esc(e.designation || '—'))}
+          ${kv('Company', esc(L.cName((L.branch(e.branchId) || {}).companyId)))}${kv('Branch', esc(L.bName(e.branchId)))}${kv('Department', esc(L.dName(deptOf(e)) || '—'))}${kv('Head of department for', esc(L.dName(e.hrHodOf) || e.hrHodOf || '—'))}
+          ${kv('HR status', esc(e.hrStatus))}${kv('Last working date', e.lastWorkingDate ? fmtDate(e.lastWorkingDate) : '—')}${kv('Separation time', e.separationAt ? esc(UI.fmtWhen(e.separationAt)) : '—')}
+          ${kv('Last sync', esc(UI.fmtWhen(e.lastSync)))}<div style="grid-column:1/-1"><dt>Education</dt><dd>${esc(e.education || '—')}</dd></div></dl></div>
+        <div class="psec"><div class="psec-h">Linked user accounts</div>
+          ${us.length ? `<div class="list-rows">${us.map(u => { const v = UI.userUsable(u); return `<div><span class="avatar">${esc(UI.initials(u.displayName))}</span><div class="grow"><b>${esc(u.displayName)}</b><div class="small muted"><span class="mono">${esc(u.login)}</span> · ${v.ok ? 'Can sign in' : esc(v.why)}</div></div>${badge(u.blocked ? 'Blocked' : u.status)}${can('admin.security.users', 'view') ? `<a class="btn sm" href="user.html?id=${encodeURIComponent(u.id)}">${icon('user')} Open</a>` : ''}</div>`; }).join('')}</div>`
+            : `<div class="callout">${icon('user-plus')}<span>No user yet. In User Master, create a user of type Employee and select ${esc(e.empNo)}.</span>${can('admin.security.users', 'add') ? `<a class="btn sm" href="users.html?new=1&amp;emp=${encodeURIComponent(e.id)}">${icon('user-plus')} New user</a>` : ''}</div>`}</div>
+        <div class="psec small muted">${UI.createdLine(e)}</div>`,
+      foot: `${UI.canViewAudit() ? `<button class="btn ghost" id="eHist">${icon('history')} History</button>` : ''}<span class="grow"></span>
+        ${canDelE(e) ? `<button class="btn danger" id="eDel">${icon('trash-2')} Delete</button>` : ''}
+        ${canEditE(e) && e.hrStatus !== 'Active' ? `<button class="btn" id="eRe">${icon('user-check')} Rehire</button>` : ''}
+        ${canEditE(e) ? `<button class="btn" id="eSep">${icon(e.hrStatus === 'Active' ? 'user-x' : 'calendar-days')} ${e.hrStatus === 'Active' ? 'Leaving date' : 'Change leaving date'}</button><button class="btn primary" id="eEd">${icon('pencil')} Edit</button>` : ''}
+        <button class="btn" data-close>Close</button>`,
+      onMount: (el, close) => {
+        const on = (id, f) => { const b = $('#' + id, el); if (b) b.addEventListener('click', () => { close(); f(); }); };
+        on('eHist', () => UI.historyDrawer(e.id, e.empNo + ' ' + e.name));
+        on('eDel', () => remove(e)); on('eRe', () => rehire(e)); on('eSep', () => separation(e)); on('eEd', () => edit(e));
+      } });
+  }
+
+  /* ---------- Add and edit (the HR fields Employee users read: name, reference, education) ---------- */
+  function nextRef() { const n = db.employees.map(e => parseInt(String(e.empNo).replace(/\D/g, ''), 10)).filter(x => !isNaN(x)); return 'E-' + (Math.max(1000, ...n) + 1); }
+  function edit(e) {
+    const isNew = !e; const v0 = e ? e.version || 1 : null;
+    const scope = isNew ? SCADD : SCEDIT;
+    const brs = db.branches.filter(b => (b.status === 'Active' && scope.branch(b.id)) || (e && b.id === e.branchId));
+    const ctxB = UI.session().ctx.branchId;
+    const r = e || { empNo: nextRef(), name: '', designation: '', branchId: brs.some(b => b.id === ctxB) ? ctxB : (brs[0] || {}).id, deptId: '', education: '' };
+    const deptOpts = brId => db.departments.filter(d => d.branchId === brId && (d.status === 'Active' || d.id === deptOf(r))).map(d => [d.id, d.code + ' · ' + d.name]);
+    drawer({ title: isNew ? 'Add employee' : 'Edit employee', sub: isNew ? 'Demo stand-in for a new HR record.' : `<span class="mono">${esc(e.empNo)}</span> · version ${esc(v0)}`,
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div>
+        <div class="form-grid c2">
+          ${field({ id: 'fRef', label: 'Employee reference', req: true, max: 20, value: r.empNo, disabled: !isNew, hint: isNew ? 'Unique. Suggested from the last number.' : 'Fixed once created.' })}
+          ${field({ id: 'fName', label: 'Full name', req: true, max: 150, value: r.name })}
+          ${field({ id: 'fJob', label: 'Job title', req: true, max: 150, value: r.designation })}
+          ${field({ id: 'fBr', label: 'Branch', type: 'select', req: true, placeholder: false, value: r.branchId, options: brs.map(b => [b.id, (L.company(b.companyId) || {}).code + ' · ' + b.name]) })}
+          ${field({ id: 'fDp', label: 'Department', type: 'select', placeholder: 'No department', value: deptOf(r) || '', options: deptOpts(r.branchId) })}
+          ${field({ id: 'fHod', label: 'Head of department for', type: 'select', placeholder: 'Not a head of department', value: L.dept(r.hrHodOf) ? r.hrHodOf : '', options: deptOpts(r.branchId), hint: 'HR designation (DEP-09). Department Master offers it as the head of department.' })}
+          ${field({ id: 'fEdu', label: 'Education', type: 'textarea', full: true, max: 2000, value: r.education, hint: 'Shown read-only on the linked user profile (USR-10, USR-19).' })}
+        </div>
+        ${!isNew && linkedUser(e) ? `<div class="callout info" style="margin-top:12px">${icon('info')}<span>Linked user ${esc(linkedUser(e).login)} shows the new name and education after saving, as after an HR sync.</span></div>` : ''}
+        ${isNew ? `<div class="callout" style="margin-top:12px">${icon('info')}<span>New employees start with HR status Active and no user. Create the user in User Master.</span></div>` : ''}`,
+      foot: `<span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="sv" disabled>${isNew ? 'Add employee' : 'Save'}</button>`,
+      onMount: (el, close) => {
+        const val = id => $('#' + id, el).value.trim();
+        const snap = () => [val('fRef'), val('fName'), val('fJob'), val('fBr'), val('fDp'), val('fHod'), val('fEdu')].join('|');
+        const s0 = snap();
+        const upd = () => { $('#sv', el).disabled = !(val('fRef') && val('fName') && val('fJob') && val('fBr')) || snap() === s0 && !isNew; };
+        $('#fBr', el).addEventListener('change', () => { $('#fDp', el).innerHTML = '<option value="">No department</option>' + deptOpts(val('fBr')).map(o => `<option value="${o[0]}">${esc(o[1])}</option>`).join(''); $('#fHod', el).innerHTML = '<option value="">Not a head of department</option>' + deptOpts(val('fBr')).map(o => `<option value="${o[0]}">${esc(o[1])}</option>`).join(''); upd(); });
+        el.addEventListener('input', upd); el.addEventListener('change', upd); upd();
+        const doSave = () => {
+          if (!UI.guard(OPT, isNew ? 'add' : 'edit', 'HR employee')) return;
+          const errs = {}; const ref = val('fRef').toUpperCase();
+          if (isNew) {
+            if (!ref) errs.fRef = 'Employee reference is required.'; else if (!/^[A-Z0-9-]{2,20}$/.test(ref)) errs.fRef = 'Use 2 to 20 letters, digits or hyphens.';
+            else if (db.employees.some(x => String(x.empNo).toUpperCase() === ref)) errs.fRef = 'This employee reference already exists.';
+          }
+          if (!val('fName')) errs.fName = 'Full name is required.';
+          if (!val('fJob')) errs.fJob = 'Job title is required.';
+          if (!scope.branch(val('fBr'))) errs.fBr = 'Select a branch within your scope.';
+          const dp = val('fDp') ? L.dept(val('fDp')) : null; if (dp && dp.branchId !== val('fBr')) errs.fDp = 'The department must belong to the branch.';
+          const hd = val('fHod') ? L.dept(val('fHod')) : null; if (hd && hd.branchId !== val('fBr')) errs.fHod = 'The department must belong to the branch.';
+          if (!showErrors(el, errs)) return;
+          if (!isNew) { const stale = UI.staleCheck('employees', e.id, v0); if (stale) { toast(stale, 'err'); return; } }
+          if (UI.simulatedFailure()) { UI.failure('The employee was not saved.', doSave); return; }
+          const n = { name: val('fName'), designation: val('fJob'), branchId: val('fBr'), deptId: val('fDp') || null, hrHodOf: val('fHod') || (!isNew && e.hrHodOf && !L.dept(e.hrHodOf) ? e.hrHodOf : null), education: val('fEdu') };
+          /* HR designates one head per department: another employee designated for it loses the designation. */
+          const takeOver = rec => { if (!rec.hrHodOf || !L.dept(rec.hrHodOf)) return; db.employees.filter(x => x.id !== rec.id && x.hrHodOf === rec.hrHodOf).forEach(x => { x.hrHodOf = null; x.lastSync = nowStamp(); UI.stampEdit(x); audit('HR employee changed (demo feed)', 'Employee', { id: x.id, label: x.empNo + ' ' + x.name }, [['Head of department for', L.dName(rec.hrHodOf), '']], { reason: `${rec.empNo} is now the HR-designated head` }); }); };
+          if (isNew) {
+            const rec = UI.stampNew(Object.assign({ id: uid('emp'), empNo: ref, hrStatus: 'Active', lastWorkingDate: null, lastSync: nowStamp(), source: 'Demo HR feed' }, n));
+            db.employees.push(rec); takeOver(rec); save();
+            audit('HR employee added (demo feed)', 'Employee', { id: rec.id, label: rec.empNo + ' ' + rec.name }, [['Reference', '', rec.empNo], ['Name', '', rec.name], ['Job title', '', rec.designation], ['Branch', '', L.bName(rec.branchId)], ['Department', '', L.dName(rec.deptId)], ['Head of department for', '', L.dName(rec.hrHodOf)], ['Education', '', rec.education || ''], ['HR status', '', 'Active']].filter(c => c[2]));
+            UI.clearDirty(); close(); toast(`Employee ${rec.empNo} added. Create the user in User Master.`); refresh(); return;
+          }
+          const LBL = { name: 'Name', designation: 'Job title', branchId: 'Branch', deptId: 'Department', hrHodOf: 'Head of department for', education: 'Education' };
+          const show = (k, v) => k === 'branchId' ? L.bName(v) : k === 'deptId' || k === 'hrHodOf' ? (L.dName(v) || v || '') : (v || '');
+          const ch = Object.keys(n).filter(k => ((k === 'deptId' ? deptOf(e) : e[k]) || '') !== (n[k] || '')).map(k => [LBL[k], show(k, k === 'deptId' ? deptOf(e) : e[k]), show(k, n[k])]);
+          if (!ch.length) { toast('No changes'); return; }
+          Object.assign(e, n); e.lastSync = nowStamp(); UI.stampEdit(e); takeOver(e);
+          // USR-10: the linked user's name follows HR.
+          usersOf(e).filter(u => u.type === 'Employee' && u.displayName !== e.name).forEach(u => { const before = u.displayName; u.displayName = e.name; UI.stampEdit(u); u.updatedBy = 'HR sync'; audit('Name updated from HR', 'User', { id: u.id, label: u.login }, [['Display name', before, e.name]], { actor: 'HR sync', source: 'Demo HR feed' }); });
+          save();
+          audit('HR employee changed (demo feed)', 'Employee', { id: e.id, label: e.empNo + ' ' + e.name }, ch);
+          UI.clearDirty(); close(); toast(`Employee ${e.empNo} saved`); refresh();
+        };
+        $('#sv', el).addEventListener('click', doSave);
+      } });
+  }
+
+  /* ---------- HR separation (USR-11 to USR-14) ----------
+   * Access stays valid through the last working date and ends at the next local midnight, or at the explicit HR
+   * separation time when one is given. A cutoff that has already passed deactivates the linked user now. */
+  function applySeparation(e, why) {
+    let n = 0;
+    usersOf(e).filter(u => u.type === 'Employee').forEach(u => {
+      const v = UI.userUsable(Object.assign({}, u, { status: 'Active', blocked: false }));
+      if (!v.ok && v.source === 'HR separation' && ['Active', 'Locked', 'Pending activation'].includes(u.status)) {
+        const before = u.status; u.status = 'Inactive'; u.inactiveReason = 'Deactivated by HR separation (last working day ' + fmtDate(e.lastWorkingDate) + ')'; u.sessionsRevokedAt = Date.now(); UI.stampEdit(u); u.updatedBy = 'HR sync';
+        (db.hrSyncEvents = db.hrSyncEvents || []).unshift({ id: uid('hrs'), at: nowStamp(), empId: e.id, userId: u.id, type: 'Separation', status: 'Processed', error: '', attempts: 1 });
+        audit('Deactivated by HR separation', 'User', { id: u.id, label: u.login }, [['Status', before, 'Inactive'], ['Sessions', '', 'Revoked']], { actor: 'HR sync', source: 'Demo HR feed', reason: why });
+        n++;
+      }
+    });
+    save(); return n;
+  }
+  function separation(e) {
+    e = L.emp(e.id); const v0 = e.version || 1;
+    const us = usersOf(e).filter(u => u.type === 'Employee');
+    drawer({ title: e.hrStatus === 'Active' ? 'Record leaving date' : 'Change leaving date', sub: `${esc(e.empNo)} · ${esc(e.name)}`,
+      body: `<div class="err-summary hidden" style="margin-bottom:14px"></div>
+        <div class="callout info" style="margin-bottom:14px">${icon('info')}<span>Access stays valid through the last working date and ends at the next midnight in the branch timezone. An HR separation time ends it at that exact time instead.</span></div>
+        <div class="form-grid c2">
+          ${field({ id: 'sSt', label: 'HR status', type: 'select', req: true, placeholder: false, value: e.hrStatus === 'Active' ? 'Pending separation' : e.hrStatus, options: [['Pending separation', 'Pending separation'], ['Separated', 'Separated']] })}
+          ${field({ id: 'sDate', label: 'Last working date', type: 'date', req: true, value: e.lastWorkingDate || today() })}
+          ${field({ id: 'sAt', label: 'HR separation time', type: 'datetime-local', value: e.separationAt ? e.separationAt.replace(' ', 'T') : '', hint: 'Optional. Only when HR gives an exact, earlier time.' })}
+          <div class="field"><label>Quick choices</label><div class="row wrap" style="gap:6px;margin-top:4px"><button type="button" class="btn sm" data-qd="-1">Yesterday</button><button type="button" class="btn sm" data-qd="0">Today</button><button type="button" class="btn sm" data-qd="7">In 7 days</button><button type="button" class="btn sm" id="sNow">Ends now</button></div></div>
+          ${field({ id: 'sReason', label: 'Reason', type: 'textarea', req: true, full: true, max: 500 })}
+        </div>
+        <div id="sImpact" style="margin-top:12px"></div>`,
+      foot: `<span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn danger" id="sGo" disabled>Save separation</button>`,
+      onMount: (el, close) => {
+        const val = id => $('#' + id, el).value.trim();
+        const at = () => val('sAt') ? val('sAt').replace('T', ' ').slice(0, 16) : '';
+        const upd = () => {
+          const cand = Object.assign({}, e, { lastWorkingDate: val('sDate'), separationAt: at() || null });
+          // Simulate the new HR dates on the live record, read the effect, then put the old values back.
+          const keep = { lw: e.lastWorkingDate, sa: e.separationAt }; e.lastWorkingDate = cand.lastWorkingDate; e.separationAt = cand.separationAt;
+          const lines = us.map(u => { const v = UI.userUsable(Object.assign({}, u, { status: 'Active', blocked: false }));
+            return `<li><b>${esc(u.login)}</b>: ${v.ok ? (v.source === 'HR separation' ? `access ends after ${fmtDate(v.cutoff)}` : 'access continues') : 'access ends now and the account becomes inactive'}</li>`; });
+          e.lastWorkingDate = keep.lw; e.separationAt = keep.sa;
+          $('#sImpact', el).innerHTML = us.length ? `<div class="impact"><b>Impact</b><ul>${lines.join('')}<li>Sessions end on the next request once access ends</li><li>Roles and assignments are kept, but stop authorizing</li></ul></div>` : `<div class="callout">${icon('info')}<span>No user is linked to this employee.</span></div>`;
+          $('#sGo', el).disabled = !val('sDate') || val('sReason').length < 3;
+        };
+        $$('[data-qd]', el).forEach(b => b.addEventListener('click', () => { $('#sDate', el).value = addDaysIso(today(), +b.dataset.qd); $('#sAt', el).value = ''; if (+b.dataset.qd < 0) $('#sSt', el).value = 'Separated'; upd(); }));
+        $('#sNow', el).addEventListener('click', () => { const n = nowStamp(); $('#sDate', el).value = n.slice(0, 10); $('#sAt', el).value = n.replace(' ', 'T'); upd(); });
+        el.addEventListener('input', upd); el.addEventListener('change', upd); upd();
+        const go = () => {
+          if (!UI.guard(OPT, 'edit', 'HR separation')) return;
+          const errs = {}; const st = val('sSt'), d = val('sDate'), a = at();
+          if (!d) errs.sDate = 'Last working date is required.';
+          else if (st === 'Separated' && d > today()) errs.sDate = 'A separated employee needs a last working date of today or earlier. Use Pending separation for a future date.';
+          if (a && a.slice(0, 10) > d) errs.sAt = 'The separation time cannot be after the last working date.';
+          if (val('sReason').length < 3) errs.sReason = 'A reason is required.';
+          if (!showErrors(el, errs)) return;
+          const stale = UI.staleCheck('employees', e.id, v0); if (stale) { toast(stale, 'err'); return; }
+          if (UI.simulatedFailure()) { UI.failure('The separation was not saved.', go); return; }
+          const before = { st: e.hrStatus, d: e.lastWorkingDate || '', a: e.separationAt || '' };
+          e.hrStatus = st; e.lastWorkingDate = d; e.separationAt = a || null; e.lastSync = nowStamp(); UI.stampEdit(e); save();
+          audit('HR separation recorded (demo feed)', 'Employee', { id: e.id, label: e.empNo + ' ' + e.name }, [['HR status', before.st, st], ['Last working date', before.d, d], ['Separation time', before.a, a]].filter(c => c[1] !== c[2]), { reason: val('sReason') });
+          const n = applySeparation(e, 'HR last working day ' + d + (a ? ', separation time ' + a : ''));
+          UI.clearDirty(); close();
+          toast(n ? `Separation saved. ${n} linked user${n === 1 ? ' was' : 's were'} deactivated now.` : us.length ? 'Separation saved. The linked user keeps access until the cutoff.' : 'Separation saved.');
+          refresh();
+        };
+        $('#sGo', el).addEventListener('click', go);
+      } });
+  }
+
+  /* ---------- Rehire or cancelled separation (USR-15): never reactivates silently ---------- */
+  function rehire(e) {
+    e = L.emp(e.id);
+    const off = usersOf(e).filter(u => u.status === 'Inactive' && /HR separation/.test(u.inactiveReason || ''));
+    confirm({ title: `Rehire ${e.name}?`, tone: 'primary', icon: 'user-check', body: 'HR status returns to Active and the leaving date is cleared.',
+      impact: [off.length ? `${off.map(u => esc(u.login)).join(', ')} stays inactive and is flagged "Review required". An administrator must review and reactivate it in User Master (USR-15).` : 'No deactivated user to review', 'The change is audited as an HR event'],
+      reason: true, confirm: 'Rehire',
+      onConfirm: (reason) => {
+        if (!UI.guard(OPT, 'edit', 'HR rehire')) return;
+        const before = { st: e.hrStatus, d: e.lastWorkingDate || '' };
+        e.hrStatus = 'Active'; e.lastWorkingDate = null; e.separationAt = null; e.lastSync = nowStamp(); UI.stampEdit(e);
+        off.forEach(u => { u.hrReviewRequired = true; UI.stampEdit(u); u.updatedBy = 'HR sync';
+          (db.hrSyncEvents = db.hrSyncEvents || []).unshift({ id: uid('hrs'), at: nowStamp(), empId: e.id, userId: u.id, type: 'Rehire or cancellation', status: 'Processed', error: '', attempts: 1 });
+          audit('HR rehire received: review required', 'User', { id: u.id, label: u.login }, [['Status', 'Inactive', 'Inactive (review required)']], { actor: 'HR sync', source: 'Demo HR feed', reason: 'HR status changed to Active. The account stays inactive until an authorized review.' }); });
+        save();
+        audit('HR rehire recorded (demo feed)', 'Employee', { id: e.id, label: e.empNo + ' ' + e.name }, [['HR status', before.st, 'Active'], ['Last working date', before.d, '']], { reason });
+        toast(off.length ? `${e.empNo} rehired. The user needs a review before access returns.` : `${e.empNo} rehired.`); refresh();
+      } });
+  }
+
+  /* ---------- Delete (ADM-05): only an employee that no user or department refers to ---------- */
+  function remove(e) {
+    e = L.emp(e.id);
+    const why = deleteBlockers(e);
+    if (why.length) {
+      confirm({ title: 'Cannot delete this employee', tone: 'warn', icon: 'triangle-alert', body: `${esc(e.empNo)} · ${esc(e.name)} is referenced, so it is kept for history (ADM-05).`, impact: why.map(esc).concat(['Record a leaving date or separation instead']), confirm: canEditE(e) ? 'Record leaving date' : 'OK', cancel: 'Close', onConfirm: () => { if (canEditE(e)) separation(e); } });
+      return;
+    }
+    confirm({ title: `Delete ${e.empNo}?`, body: `${esc(e.name)} is removed from the demo HR feed. No user or department refers to this employee.`, impact: ['The record is removed for good', 'The audit log keeps the deletion'], reason: true, confirm: 'Delete', icon: 'trash-2',
+      onConfirm: (reason) => {
+        if (!UI.guard(OPT, 'admin', 'deleting an HR employee')) return;
+        if (deleteBlockers(e).length) { toast('This employee is now referenced and cannot be deleted.', 'err'); return; }
+        const i = db.employees.findIndex(x => x.id === e.id); if (i < 0) return;
+        db.employees.splice(i, 1); save();
+        audit('HR employee deleted (demo feed)', 'Employee', { id: e.id, label: e.empNo + ' ' + e.name }, [['Reference', e.empNo, ''], ['Name', e.name, '']], { reason });
+        toast(`Employee ${e.empNo} deleted`); refresh();
+      } });
+  }
+
+  const nb = $('#new'); if (nb) nb.addEventListener('click', () => edit(null));
+  if (UI.param('new') === '1' && canAdd) edit(null);
+}
+</script>
+</body>
+</html>

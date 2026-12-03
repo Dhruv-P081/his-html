@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Role editor · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
 <style>
 /* Layout glue only. Visual components come from the Design v2 section of styles.css. */
 .re-head { display: flex; gap: 16px; align-items: flex-start; }
@@ -57,7 +57,7 @@ const { db, save, $, $$, icon, esc, page, can, badge, L, toast, audit, me, confi
 const OPT = 'admin.security.roles';
 const clone = x => JSON.parse(JSON.stringify(x));
 /* Opened without an id (for example from the screen map): show the first editable role. */
-const roleId = (L.role(UI.param('id')) || db.roles.find(r => !r.protected) || db.roles[0]).id;
+const roleId = (L.role(UI.param('id')) || db.roles.filter(r => !r.protected && UI.roleVisible(r, UI.scopeFor('admin.security.roles', 'view'))).sort((a, b) => (a.scope === 'System') - (b.scope === 'System'))[0] || db.roles[0]).id;
 let role = L.role(roleId);
 const refresh = () => { role = L.role(roleId); return role; };   // keepsAdmin and decideChange replace db lists
 let v0 = role.version || 1;                                     // ADM-04: version when the editor opened
@@ -65,7 +65,7 @@ let v0 = role.version || 1;                                     // ADM-04: versi
 /* ADM-07 / ROL-09: organizational scope. System roles are maintained only by System-level administrators;
  * company roles only by administrators whose scope covers the whole owning company. Admin Access alone is never global. */
 const viewScope = UI.scopeFor(OPT, 'view'), editScope = UI.scopeFor(OPT, 'edit');
-const visibleRole = role.scope === 'System' || viewScope.company(role.companyId);
+const visibleRole = UI.roleVisible(role, viewScope);
 const editInScope = role.scope === 'System' ? editScope.all : editScope.wholeCompany(role.companyId);
 const readOnly = !can(OPT, 'edit') || role.protected || !editInScope;
 const canAudit = can('admin.reports.audit', 'view') || can('admin.security.users', 'admin') || can('admin.org.company', 'admin');
@@ -82,6 +82,10 @@ const sysAuthority = UI.scopeFor(OPT, 'admin').all;
 const grantAuthority = can(OPT, 'admin');
 const isPriv = (opt, act) => act === 'admin' || act === 'approve' || opt.indexOf('admin.security.') === 0;
 const mayGrant = (opt, act) => sysAuthority || ((mine[opt] || []).includes(act) && (!isPriv(opt, act) || grantAuthority));
+/* FRD 11 approval workflow: "privileged role grants and security rule changes" need an independent approver.
+ * Permission changes need approval when the rule is on and the role is privileged or the change adds a privileged right
+ * (Approve, Admin Access or a security screen). Ordinary rights on an ordinary role apply directly. */
+const permsNeedApproval = (next) => { if (!UI.approvalRequired()) return false; if (role.privileged) return true; next = next || work; const sv = role.perms || {}; return Object.entries(next).some(([o, acts]) => acts.some(k => !(sv[o] || []).includes(k) && isPriv(o, k))); };
 
 /* ROL-09: what Admin Access means on each option (documented admin functions). */
 const ADMIN_FUNCS = {
@@ -156,7 +160,7 @@ else if (page({ active: 'roles.html', opt: OPT, title: role.name, crumbs: [['Hom
         <div><dt>Assigned users</dt><dd>${users().size}</dd></div>
       </dl></div>
       ${role.description ? `<div class="re-desc">${esc(role.description)}</div>` : ''}
-      <div class="re-stamp small muted">${UI.createdLine(role)}</div>`;
+      <div class="re-stamp small muted">${UI.createdLine(UI.roleStamp(role))}</div>`;
   }
 
   /* ---------- Maker-checker (FIX-D): pending requests and the Approve / Reject panel ---------- */
@@ -339,7 +343,7 @@ else if (page({ active: 'roles.html', opt: OPT, title: role.name, crumbs: [['Hom
   }
   function changebar() {
     const bar = $('#cbar'); if (!bar) return;
-    const d = delta(); const isDirty = dirty(); const appr = UI.approvalRequired(); const pend = pendingOfRole();
+    const d = delta(); const isDirty = dirty(); const appr = permsNeedApproval(); const pend = pendingOfRole();
     bar.innerHTML = `<div class="cb-txt">${isDirty ? `<span class="delta-add">+${d.add} right${d.add === 1 ? '' : 's'}</span><span class="delta-del">−${d.del} right${d.del === 1 ? '' : 's'}</span><span class="muted">${d.screens} screen${d.screens === 1 ? '' : 's'}</span>` : `<span class="muted">${icon('circle-check')} No unsaved changes</span>`}
       <span class="muted">${icon('users')} ${users().size} user${users().size === 1 ? '' : 's'} affected</span>${pend.length ? `<span class="badge b-info">${icon('clock')} ${esc(pend[0].no)} waiting for approval</span>` : ''}</div>
       <div class="grow"></div>
@@ -378,7 +382,7 @@ else if (page({ active: 'roles.html', opt: OPT, title: role.name, crumbs: [['Hom
     refresh();
     if (btn) btn.disabled = true;
     if (UI.simulatedFailure()) { if (btn) btn.disabled = false; UI.failure('The role permissions were not saved.', () => commit(reason, changes)); return; }
-    if (UI.approvalRequired()) {
+    if (permsNeedApproval(next)) {
       const req = UI.requestChange({ type: 'Role permissions', opt: OPT, entity: 'Role', label: role.code, summary: changes, reason, ops: [{ list: 'roles', id: roleId, patch: { perms: next } }] });
       req.baseVersion = role.version || 1; req.roleId = roleId; save();
       audit('Role permission change requested', 'Role', { id: role.id, label: role.code }, changes, { reason: req.no + ': ' + reason });
@@ -392,7 +396,7 @@ else if (page({ active: 'roles.html', opt: OPT, title: role.name, crumbs: [['Hom
   }
   function onSave() {
     if (!UI.guard(OPT, 'edit', 'role permissions')) return;
-    const changes = diff(); const appr = UI.approvalRequired(); const d = delta();
+    const changes = diff(); const appr = permsNeedApproval(); const d = delta();
     confirm({ title: appr ? 'Submit for approval?' : 'Save permissions?', tone: 'primary', icon: 'shield-check', wide: true, confirm: appr ? 'Submit for approval' : 'Save and apply',
       body: appr ? 'Change approval is on. Nothing changes until a different administrator approves the request.' : 'Changes apply on the next request of every affected user, including active sessions.',
       extra: `<div class="impact"><b>+${d.add} · −${d.del} rights on ${d.screens} screens · ${users().size} users, ${activeAssign().length} assignments affected</b></div><div class="diff" style="margin-top:12px"><div class="h">Screen</div><div class="h">Before</div><div class="h">After</div>${changes.map(c => `<div>${esc(c[0])}</div><div class="old">${esc(c[1])}</div><div class="new">${esc(c[2])}</div>`).join('')}</div>`,
@@ -416,7 +420,7 @@ else if (page({ active: 'roles.html', opt: OPT, title: role.name, crumbs: [['Hom
           ${field({ id: 'eLvl', label: 'Admin reach', type: 'select', placeholder: false, value: UI.adminLevel(role), options: [['Branch', 'Branch (assignment branch only)'], ['Company', 'Company (all its branches)']].concat(role.scope === 'System' ? [['System', 'System (every company)']] : []), disabled: !sysAuthority, hint: 'Which companies and branches the admin rights cover.' })}
           <div class="field"><label>Privileged role</label><label class="check" style="margin-top:8px"><input type="checkbox" id="ePriv" ${role.privileged ? 'checked' : ''} ${sysAuthority ? '' : 'disabled'}> Needs grant authority to assign</label></div></div>
           <div class="field" id="eReasonWrap" hidden style="margin-top:12px"><label for="eReason">Reason<span class="req">*</span></label><textarea class="input" id="eReason" maxlength="500" placeholder="Why is this change needed?"></textarea><div class="err hidden" data-err="eReason"></div></div></div>
-        <div class="small muted" style="margin-top:8px">${UI.createdLine(role)}</div>`,
+        <div class="small muted" style="margin-top:8px">${UI.createdLine(UI.roleStamp(role))}</div>`,
       foot: `<span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="eSave" disabled>Save details</button>`,
       onMount: (el, close) => {
         const vals = () => ({ name: $('#eName', el).value.trim(), owner: $('#eOwner', el).value.trim(), description: $('#eDesc', el).value.trim(), adminLevel: $('#eLvl', el).value, privileged: $('#ePriv', el).checked });

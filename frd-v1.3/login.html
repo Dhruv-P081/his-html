@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
 <style>
 /* Sign-in page: premium split layout. Left = brand showcase, right = clean form. */
 .auth { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); min-height: 100vh; }
@@ -125,6 +125,7 @@
 .la-roles .rl b { display: block; font-size: 12.5px; }
 .la-roles .rl small { display: block; font-size: 11px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .la-roles .rl > span:last-child { min-width: 0; }
+.la-roles .rl.rl-wide { grid-column: 1 / -1; border-color: var(--primary-light); background: var(--sel, var(--card)); }
 .la-demo .la-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--mute); margin: 12px 2px 6px; }
 .la-demo .la-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .la-demo .la-btns .btn { height: 28px; font-size: 12px; padding: 0 10px; width: auto; border-radius: 999px; }
@@ -221,15 +222,18 @@ const backBtn = id => `<button type="button" class="link-btn la-back" id="${id}"
 function demoBox() {
   if (!showDemo) return `<div class="la-showdemo"><button type="button" class="link-btn" id="showDemo">Prototype: show demo accounts</button></div>`;
   const open = db.resetTokens.filter(t => !t.used && t.expiresAt > Date.now());
-  const ROLES = [['demo', 'All modules', 'Full walkthrough'], ['sara.mutairi', 'System admin', 'sara.mutairi · MFA'], ['omar.haddad', 'Branch admin', 'omar.haddad · MFA'], ['layla.hussain', 'Auditor', 'layla.hussain'], ['khalid.rashidi', 'Doctor', 'khalid.rashidi'], ['maria.santos', 'Nurse', 'maria.santos']];
+  /* Prototype: accounts created in this demo with a temporary password that has not been changed yet. */
+  const fresh = db.users.filter(u => u.tempIssued && u.firstLogin && !u.blocked && u.status !== 'Inactive');
+  const ROLES = [['aayush', 'Aayush · Hospital Super Admin', 'aayush · 12345678', '12345678'], ['demo', 'All modules', 'Full walkthrough'], ['sara.mutairi', 'System admin', 'sara.mutairi · MFA'], ['omar.haddad', 'Branch admin', 'omar.haddad · MFA'], ['layla.hussain', 'Auditor', 'layla.hussain'], ['khalid.rashidi', 'Doctor', 'khalid.rashidi'], ['maria.santos', 'Nurse', 'maria.santos']];
   const name = id => (L.user((db.users.find(x => x.login === id) || {}).id) || {}).displayName || id;
   return `<div class="la-demo">
       <div class="la-demo-h">${icon('flask-conical')}<b class="grow">Quick sign-in</b><span class="tag">Prototype</span></div>
-      <div style="margin:-4px 0 10px">Pick an account. Password <code translate="no">Orbit@2026!</code>, MFA accepts any 6 digits.</div>
-      <div class="la-roles">${ROLES.map(([id, role, sub]) => `<button type="button" class="rl" data-d="${id}"><span class="avatar ${UI.avatarTone(name(id))}" translate="no">${UI.initials(name(id))}</span><span><b>${esc(role)}</b><small translate="no">${esc(sub)}</small></span></button>`).join('')}</div>
+      <div style="margin:-4px 0 10px">Pick an account. Aayush: password <code translate="no">12345678</code>. Others: <code translate="no">Orbit@2026!</code>, MFA accepts any 6 digits.</div>
+      <div class="la-roles">${ROLES.filter(([id]) => db.users.some(x => x.login === id)).map(([id, role, sub, pw]) => `<button type="button" class="rl${id === 'aayush' ? ' rl-wide' : ''}" data-d="${id}"${pw ? ` data-p="${pw}"` : ''}><span class="avatar ${UI.avatarTone(name(id))}" translate="no">${UI.initials(name(id))}</span><span><b>${esc(role)}</b><small translate="no">${esc(sub)}</small></span></button>`).join('')}</div>
       <div class="la-lbl">Account states</div>
       <div class="la-btns"><button class="btn sm" data-d="fatima.kandari" data-p="Temp#4821">First login</button><button class="btn sm" data-d="bilal.qureshi">No access yet</button><button class="btn sm" data-d="reem.fadhli">Blocked</button><button class="btn sm" data-d="rajesh.kumar">Locked</button></div>
-      ${open.length ? `<div class="la-lbl">Open reset links</div><div class="la-btns">${open.map(t => `<a class="btn sm" href="login.html?token=${esc(t.token)}">${esc((L.user(t.userId) || {}).login || '?')} · ${esc(t.by === 'Self' ? 'self-service' : 'by ' + t.by)}</a>`).join('')}</div>` : ''}
+      ${fresh.length ? `<div class="la-lbl">New accounts (temporary password)</div><div class="la-btns">${fresh.map(u => `<button class="btn sm" data-d="${esc(u.login)}" data-p="${esc(u.demoPassword)}" title="${esc(u.demoPassword)}">${esc(u.login)}</button>`).join('')}</div>` : ''}
+      ${open.length ? `<div class="la-lbl">Open reset links</div><div class="la-btns">${open.map(t => `<a class="btn sm" href="login.html?token=${esc(t.token)}">${esc((L.user(t.userId) || {}).login || '?')} · ${esc(t.kind === 'Activation' ? 'activation' : t.by === 'Self' ? 'self-service' : 'by ' + t.by)}</a>`).join('')}</div>` : ''}
       <div class="la-demo-foot"><span>Five wrong passwords lock an account for 15 minutes.</span><button type="button" class="btn sm" id="resetDemo">${icon('rotate-ccw')} Reset demo data</button></div></div>`;
 }
 
@@ -289,6 +293,7 @@ const adminResetOpen = u => db.resetTokens.some(t => t.userId === u.id && !t.use
  * The prototype walkthrough role (DEMO_ALL) is not a production role and is exempt. */
 function mfaRequired(u) {
   if (u.mfa) return true;
+  if (u.mfaExempt) return false;   // prototype: the handed-over Aayush super admin signs in without MFA for the client demo
   if (!isTrue(effectiveRule('mfa_privileged', homeBranch(u)).value)) return false;
   return db.assignments.some(a => a.userId === u.id && a.roleId !== 'ro_demo' && UI.assignmentUsable(a).ok && (L.role(a.roleId) || {}).privileged);
 }

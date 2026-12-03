@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Users · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
 <style>
 /* Layout glue only. Visual components come from the Design v2 section of styles.css. */
 .fsep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 4px; }
@@ -70,7 +70,7 @@ function rolesCell(u) {
 if (page({ active: 'users.html', opt: OPT, title: 'Users', crumbs: [['Home', 'home.html'], ['Administration', 'admin.html'], ['Users']],
   subtitle: 'Personal sign-in accounts. New accounts have no access until an assignment is added.',
   actions: `<button class="btn" id="hrSync">${icon('refresh-cw')} HR sync</button>${canAdd ? `<button class="btn primary" id="new">${icon('user-plus')} New user</button>` : ''}`,
-  body: `${scope.all ? '' : `<div class="callout info" style="margin-bottom:14px">${icon('info')}<span>Showing users in your scope only: ${esc(scope.label)}.</span></div>`}
+  body: `${scope.all ? '' : `<div class="callout info" style="margin-bottom:14px">${icon('info')}<span>Showing users in your scope only: <b translate="no">${esc(scope.label)}</b></span></div>`}
   <div class="stats" id="stats"></div>
   <div class="card"><div class="toolbar" id="tbar"></div><div class="table-wrap"><table class="tbl"><thead><tr>
     <th>User</th><th>Type</th><th>Primary context</th><th>Roles</th><th>Access ends</th><th class="hide-md">Last sign-in</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -123,7 +123,7 @@ if (page({ active: 'users.html', opt: OPT, title: 'Users', crumbs: [['Home', 'ho
   function moreFilters() {
     drawer({ title: 'More filters', narrow: true,
       body: `<div class="mf-grid">
-        ${field({ id: 'mfCls', label: 'Classification', type: 'select', placeholder: 'All', value: st.more.cls, options: db.classifications.map(c => [c, c]) })}
+        ${field({ id: 'mfCls', label: 'Classification', type: 'select', placeholder: 'All', value: st.more.cls, options: UI.catalog('classifications').map(c => [c.name, c.name]) })}
         ${field({ id: 'mfProf', label: 'Profile', type: 'select', placeholder: 'All', value: st.more.prof, options: [['isDoctor', 'Doctor'], ['isNurse', 'Nurse'], ['isTech', 'Technician'], ['admitting', 'Admitting doctor'], ['mobileDisplay', 'Shown on mobile app']] })}
         ${field({ id: 'mfHr', label: 'HR', type: 'select', placeholder: 'All', value: st.more.hr, options: [['Pending separation', 'Separation pending'], ['Separated', 'Separated'], ['review', 'Review required']] })}
         ${field({ id: 'mfBr', label: 'Branch', type: 'select', placeholder: 'All', value: st.more.br, options: db.branches.filter(b => scope.branch(b.id)).map(b => [b.id, b.name]) })}</div>`,
@@ -216,7 +216,7 @@ if (page({ active: 'users.html', opt: OPT, title: 'Users', crumbs: [['Home', 'ho
         <section data-step="0">
           <div class="psec"><div class="psec-h">User type</div><div class="seg" id="tType" role="group" aria-label="User type"><button type="button" data-v="Employee" class="on" aria-pressed="true">${icon('id-card')} Employee</button><button type="button" data-v="Non Employee" aria-pressed="false">${icon('user')} Non Employee</button></div>
             <div class="form-grid c2" style="margin-top:14px">
-            <div class="field full" id="empWrap"><label for="fEmp">HR employee<span class="req">*</span></label><select class="input" id="fEmp"><option value="">Select an employee</option>${emps.map(e => `<option value="${e.id}" ${linked.has(e.id) || e.hrStatus === 'Separated' ? 'disabled' : ''}>${esc(e.empNo)} · ${esc(e.name)} · ${esc(e.designation)}${linked.has(e.id) ? ' (already has a user)' : e.hrStatus === 'Separated' ? ' (separated)' : ''}</option>`).join('')}</select><div class="hint">One employee, one current account. Name and education come from HR.</div><div class="err hidden" data-err="fEmp"></div></div>
+            <div class="field full" id="empWrap"><label for="fEmp">HR employee<span class="req">*</span></label><select class="input" id="fEmp"><option value="">Select an employee</option>${emps.map(e => `<option value="${e.id}" ${linked.has(e.id) || e.hrStatus === 'Separated' ? 'disabled' : ''}>${esc(e.empNo)} · ${esc(e.name)} · ${esc(e.designation)}${linked.has(e.id) ? ' (already has a user)' : e.hrStatus === 'Separated' ? ' (separated)' : ''}</option>`).join('')}</select><div class="hint">One employee, one current account. Name, reference and education come from HR.${can('admin.users.hrfeed', 'add') ? ` No employee yet? <a href="employees.html?new=1">Add one in HR Employees (demo feed)</a>.` : ''}</div><div class="err hidden" data-err="fEmp"></div><div id="empInfo" style="margin-top:10px"></div></div>
             <div class="field full hidden" id="brWrap"><label for="fBr">Home branch<span class="req">*</span></label><select class="input" id="fBr">${branches.map(b => `<option value="${b.id}" ${b.id === ctxB ? 'selected' : ''}>${esc(L.company(b.companyId).code)} · ${esc(b.name)}</option>`).join('')}</select><div class="hint">Decides which administrators see the account before it has access.</div><div class="err hidden" data-err="fBr"></div></div></div></div>
           <div class="psec"><div class="psec-h">Sign-in</div><div class="form-grid c2">
             ${field({ id: 'fLogin', label: 'Login', req: true, max: 60, hint: 'Unique. Saved in lower case.' })}
@@ -231,7 +231,7 @@ if (page({ active: 'users.html', opt: OPT, title: 'Users', crumbs: [['Home', 'ho
             ${field({ id: 'fFrom', label: 'Active from', type: 'date', req: true, value: UI.today() })}
             ${field({ id: 'fTo', label: 'Active to', type: 'date', hint: 'Leave blank for no end date. HR separation still applies.' })}</div></div>
           <div class="psec"><div class="psec-h">Profile</div><div class="form-grid c2">
-            ${field({ id: 'fClass', label: 'Classification', type: 'select', options: db.classifications.map(c => [c, c]), hint: 'Does not grant permissions.' })}
+            ${field({ id: 'fClass', label: 'Classification', type: 'select', options: UI.catalog('classifications').filter(c => c.status === 'Active').map(c => [c.name, c.name]), hint: 'Does not grant permissions.' })}
             <div class="field"><label>Professional profile</label><div class="row wrap" style="margin-top:8px"><label class="check"><input type="checkbox" id="fDoc"> Doctor</label><label class="check"><input type="checkbox" id="fNurse"> Nurse</label><label class="check"><input type="checkbox" id="fTech"> Technician</label></div><div class="hint">Profile flags do not grant permissions or clinical privileges.</div></div></div></div>
         </section>
         <section data-step="2" hidden>
@@ -278,12 +278,21 @@ if (page({ active: 'users.html', opt: OPT, title: 'Users', crumbs: [['Home', 'ho
           upd();
         };
         const upd = () => { $('#cuNext', el).disabled = !filled(); $('#sv', el).disabled = !(val('fLogin') && val('fName') && val('fFrom') && (type === 'Employee' ? val('fEmp') : val('fBr'))); };
-        $$('#tType button', el).forEach(b => b.addEventListener('click', () => { type = b.dataset.v; $$('#tType button', el).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); $('#empWrap', el).classList.toggle('hidden', type !== 'Employee'); $('#brWrap', el).classList.toggle('hidden', type === 'Employee'); upd(); }));
-        $('#fEmp', el).addEventListener('change', () => { const e = L.emp($('#fEmp', el).value); if (!e) return; $('#fName', el).value = e.name; if (!$('#fLogin', el).value) $('#fLogin', el).value = e.name.replace(/^Dr\.?\s*/i, '').toLowerCase().replace(/al-/g, '').split(/\s+/).slice(0, 2).join('.'); if (/Dr\./.test(e.name)) { $('#fDoc', el).checked = true; } upd(); });
+        $$('#tType button', el).forEach(b => b.addEventListener('click', () => { type = b.dataset.v; $$('#tType button', el).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); $('#empWrap', el).classList.toggle('hidden', type !== 'Employee'); $('#brWrap', el).classList.toggle('hidden', type === 'Employee'); if (type !== 'Employee') $('#fName', el).value = ''; syncHr(); upd(); }));
+        /* USR-10: for Employee users the name, reference and education come from HR and are read-only here. */
+        const syncHr = () => {
+          const e = type === 'Employee' ? L.emp($('#fEmp', el).value) : null; const nm = $('#fName', el);
+          nm.readOnly = type === 'Employee'; nm.title = type === 'Employee' ? 'Comes from HR' : '';
+          if (type === 'Employee') nm.value = e ? e.name : '';
+          $('#empInfo', el).innerHTML = e ? `<div class="callout info">${icon('id-card')}<span><b>From HR (read-only):</b> ${esc(e.empNo)} · ${esc(e.name)} · ${esc(e.designation || '')} · ${esc(L.bName(e.branchId))}<br>Education: ${esc(e.education || '—')} · HR status ${esc(e.hrStatus)} · last sync ${esc(UI.fmtWhen(e.lastSync))}</span></div>` : '';
+        };
+        $('#fEmp', el).addEventListener('change', () => { syncHr(); const e = L.emp($('#fEmp', el).value); if (!e) return; $('#fName', el).value = e.name; if (!$('#fLogin', el).value) $('#fLogin', el).value = e.name.replace(/^Dr\.?\s*/i, '').toLowerCase().replace(/al-/g, '').split(/\s+/).slice(0, 2).join('.'); if (/Dr\./.test(e.name)) { $('#fDoc', el).checked = true; } upd(); });
         el.addEventListener('input', upd); el.addEventListener('change', upd);
         $('#cuNext', el).addEventListener('click', () => { if (!showErrors(el, stepErrors(step))) return; step++; show(); });
         $('#cuBack', el).addEventListener('click', () => { showErrors(el, {}); step = Math.max(0, step - 1); show(); });
-        show();
+        show(); syncHr();
+        /* Prototype: an employee picked in the HR demo feed can be preselected with ?emp=<id>. */
+        const pre = UI.param('emp'), preOpt = pre && $('#fEmp', el).querySelector(`option[value="${CSS.escape(pre)}"]`); if (preOpt && !preOpt.disabled) { $('#fEmp', el).value = pre; $('#fEmp', el).dispatchEvent(new Event('change')); }
         const doCreate = () => {
           if (!UI.guard(OPT, 'add', 'user')) return;
           for (const n of [0, 1]) { const errs = stepErrors(n); if (Object.keys(errs).length) { step = n; show(); showErrors(el, errs); return; } }
@@ -291,13 +300,26 @@ if (page({ active: 'users.html', opt: OPT, title: 'Users', crumbs: [['Home', 'ho
           const login = val('fLogin').toLowerCase(), email = val('fEmail');
           const empId = type === 'Employee' ? val('fEmp') : null; const e = empId ? L.emp(empId) : null;
           const brId = e ? e.branchId : val('fBr'); const br = L.branch(brId) || {};
-          const u = UI.stampNew({ id: uid('us'), login, displayName: val('fName'), type, empId, companyId: br.companyId || null, branchId: brId, email, mobile: val('fMobile'), authSource: val('fAuth'), status: 'Pending activation',
+          const u = UI.stampNew({ id: uid('us'), login, displayName: e ? e.name : val('fName'), type, empId, companyId: br.companyId || null, branchId: brId, email, mobile: val('fMobile'), authSource: val('fAuth'), status: 'Pending activation',
             activeFrom: val('fFrom'), activeTo: val('fTo'), classification: val('fClass'), isDoctor: $('#fDoc', el).checked, isNurse: $('#fNurse', el).checked, isTech: $('#fTech', el).checked, admitting: false, mobileDisplay: false,
             blocked: false, blockReason: '', expiry: val('fTo'), languages: [], services: [], details: '', education: '', flags: { a: false, b: false, c: '' }, lastLogin: '', mfa: false, hasPhoto: false, hasSignature: false,
             firstLogin: true, demoPassword: 'Temp#' + Math.floor(1000 + Math.random() * 9000) });
+          /* USR-03: an activation link (single use) or a temporary password, changed at first sign-in. */
+          const byLink = val('fCh').includes('email'); let token = null;
+          if (byLink) {
+            const bytes = new Uint8Array(18); crypto.getRandomValues(bytes); token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+            db.resetTokens = db.resetTokens || []; db.resetTokens.unshift({ id: uid('rt'), token, userId: u.id, createdAt: Date.now(), expiresAt: Date.now() + 24 * 3600000, used: false, channel: 'Email', by: (UI.me() || {}).displayName || 'Administrator', kind: 'Activation' });
+          } else u.tempIssued = true;
           db.users.push(u); save();
           audit('User created', 'User', { id: u.id, label: u.login }, [['Login', '', u.login], ['User type', '', u.type], ['HR employee', '', e ? e.empNo : ''], ['Home branch', '', br.name || ''], ['Status', '', 'Pending activation'], ['Activation', '', val('fCh')]]);
-          UI.clearDirty(); close(); toast(`User ${u.login} created. ${val('fCh')} sent. No access yet.`); location.href = 'user.html?id=' + u.id + '&tab=access';
+          UI.clearDirty(); close();
+          const go = () => { location.href = 'user.html?id=' + u.id + '&tab=access'; };
+          UI.confirm({ title: `User ${u.login} created`, tone: 'primary', icon: 'circle-check', confirm: 'Add access now', cancel: 'Back to users',
+            body: `The account has <b>no access</b> until you add an assignment.<div class="token-box small" style="margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px dashed var(--outline)"><b>Prototype only.</b> ${byLink
+              ? `In production the activation link goes by email to ${esc(u.email)}. It works once and expires in 24 hours. <a class="link-btn" href="login.html?token=${token}" target="_blank" rel="noopener">Open the activation link</a>`
+              : `In production the temporary password goes by SMS to ${esc(u.mobile)}. Temporary password: <code translate="no" id="tmpPw">${esc(u.demoPassword)}</code>. The user must change it at the first sign-in.`}</div>`,
+            onConfirm: go, onMount: (m) => { const c = m.querySelector('[data-cancel]'); if (c) c.addEventListener('click', () => { Object.assign(st, { q: u.login, quick: '', type: '', status: '', page: 1 }); draw(); }); } });
+          draw();
         };
         $('#sv', el).addEventListener('click', doCreate);
       } });

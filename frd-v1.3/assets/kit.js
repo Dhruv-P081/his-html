@@ -326,7 +326,7 @@
     const L = window.UI.L, mine = db.assignments.filter(a => a.userId === u.id);
     if (mine.some(a => sc.branch(a.branchId))) return true;
     const e = u.empId && L.emp(u.empId);
-    return !mine.length && !!(e && e.branchId && sc.branch(e.branchId));
+    return !mine.length && (!!(e && e.branchId && sc.branch(e.branchId)) || !!(u.branchId && sc.branch(u.branchId)));
   }
   function parseScope(txt) {
     const [cc, bc] = String(txt || '').split('/').map(x => x.trim()).filter((x, i) => i < 2);

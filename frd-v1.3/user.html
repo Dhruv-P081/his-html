@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>User · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=3f752de4de">
-<script src="assets/icons.js?v=3f752de4de"></script><script src="assets/data.js?v=3f752de4de"></script><script src="assets/data-core.js?v=3f752de4de"></script><script src="assets/data-settings.js?v=3f752de4de"></script><script src="assets/i18n-ar.js?v=3f752de4de"></script><script src="assets/i18n.js?v=3f752de4de"></script><script src="assets/ui.js?v=3f752de4de"></script><script src="assets/mapping.js?v=3f752de4de"></script>
+<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
+<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script><script src="assets/mapping.js?v=2f72ac55f0"></script>
 <style>
 /* Layout glue only. Visual components come from the Design v2 section of styles.css. */
 .uh-top { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
@@ -68,7 +68,7 @@ function priorStatus() { return u.status === 'Blocked' ? (u.statusBeforeBlock &&
 /* USR-13: effective access end = earliest of Active To, account expiry and the HR separation cutoff. */
 function endText(x) { const v = UI.userUsable(x || u); return v.cutoff ? `${fmtDate(v.cutoff)} · ${esc(v.source)}` : 'No end date'; }
 /* Doctor profile services catalogue (USR-18). Accepts plain names or { name, status }. */
-const SERVICES = (db.profileServices || []).map(s => typeof s === 'string' ? { name: s, status: 'Active' } : s);
+const SERVICES = UI.catalog('profileServices');
 const svcStatus = n => (SERVICES.find(s => s.name === n) || { status: 'Not in catalogue' }).status;
 const photoHtml = () => u.photo ? `<img src="${u.photo}" alt="">` : UI.initials(u.displayName);
 
@@ -85,7 +85,8 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
         <div class="row wrap"><span class="mono">${esc(u.login)}</span>${badge(status())}<span class="tag">${esc(u.type)}</span>${u.classification ? `<span class="tag">${esc(u.classification)}</span>` : ''}${u.isDoctor ? '<span class="chip">Doctor</span>' : ''}${u.isNurse ? '<span class="chip">Nurse</span>' : ''}${u.isTech ? '<span class="chip">Technician</span>' : ''}${u.isDoctor && u.admitting ? '<span class="chip">Admitting</span>' : ''}${u.isDoctor && u.mobileDisplay ? `<span class="chip">${icon('monitor-smartphone')} On mobile app</span>` : ''}</div></div>
       <div class="uh-acts">${canAdmin ? `${u.status === 'Locked' ? `<button class="btn" id="aUnlock">${icon('lock-open')} Unlock</button>` : ''}${u.authSource === 'Local' && !self ? `<button class="btn" id="aReset">${icon('key-round')} Reset password</button>` : ''}<button class="btn" id="aRevoke">${icon('log-out')} Revoke sessions</button>
         ${self ? '' : u.blocked ? `<button class="btn" id="aUnblock">${icon('user-check')} Unblock</button>` : `<button class="btn danger" id="aBlock">${icon('ban')} Block</button>`}
-        ${self ? '' : u.status === 'Inactive' ? `<button class="btn primary" id="aEnable">${icon('circle-check')} Review and reactivate</button>` : `<button class="btn danger" id="aDisable">${icon('user-x')} Disable</button>`}` : ''}
+        ${self ? '' : u.status === 'Inactive' ? `<button class="btn primary" id="aEnable">${icon('circle-check')} Review and reactivate</button>` : `<button class="btn danger" id="aDisable">${icon('user-x')} Disable</button>`}
+        ${self ? '' : `<button class="btn danger" id="aDelete" title="Delete">${icon('trash-2')} Delete</button>`}` : ''}
         <span class="more-wrap"><button class="btn" id="aMore" aria-haspopup="menu" aria-expanded="false" aria-label="More actions" title="More actions">${icon('ellipsis')}</button></span></div>
     </div>
     <dl class="kv2 uh-facts">
@@ -111,7 +112,7 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
   <div class="card card-pad" style="margin-bottom:16px" id="uHead"></div>
   <div class="u-notes" id="uNotes"></div>
   <div class="tabs" style="margin-bottom:16px" id="tabs" role="tablist">
-    <button data-t="profile" role="tab">${icon('user')} Profile</button><button data-t="account" role="tab">${icon('lock')} Account</button><button data-t="access" role="tab">${icon('key-round')} Access <span class="count">${db.assignments.filter(a => a.userId === u.id).length}</span></button><button data-t="assoc" role="tab">${icon('users')} Associated users</button>${canAudit ? `<button data-t="history" role="tab">${icon('history')} History</button>` : ''}</div>
+    <button data-t="profile" role="tab">${icon('user')} Profile</button><button data-t="account" role="tab">${icon('lock')} Account</button><button data-t="access" role="tab">${icon('key-round')} Access <span class="count" id="accCount">${db.assignments.filter(a => a.userId === u.id).length}</span></button><button data-t="assoc" role="tab">${icon('users')} Associated users</button>${canAudit ? `<button data-t="history" role="tab">${icon('history')} History</button>` : ''}</div>
   <div id="tabBody"></div>`;
   function goTab(t) { const go = () => { tab = t; history.replaceState(null, '', `?id=${u.id}&tab=${tab}`); drawTab(); }; formDirty ? confirm({ title: 'Discard unsaved changes?', tone: 'warn', icon: 'triangle-alert', body: 'You have unsaved changes on this tab.', confirm: 'Discard changes', onConfirm: () => { formDirty = false; go(); } }) : go(); }
   $$('#tabs [data-t]').forEach(b => b.addEventListener('click', () => goTab(b.dataset.t)));
@@ -139,7 +140,7 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
       if (e.key === 'Escape') { e.preventDefault(); close(true); } else if (e.key === 'ArrowDown') { e.preventDefault(); btns[(i + 1) % btns.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus(); } else if (e.key === 'Tab') close(); });
     m.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; close();
       if (b.dataset.a === 'type') changeType();
-      if (b.dataset.a === 'assign') { if (tab !== 'access') goTab('access'); Mapping.assignmentDrawer(null, u.id, access); }
+      if (b.dataset.a === 'assign') { if (tab !== 'access') goTab('access'); Mapping.assignmentDrawer(null, u.id, afterAccess); }
       if (b.dataset.a === 'hist') goTab('history');
       if (b.dataset.a === 'copy') { (navigator.clipboard ? navigator.clipboard.writeText(u.login) : Promise.reject()).then(() => toast('Login copied.'), () => toast('Login: ' + u.login)); } });
   }
@@ -174,6 +175,46 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
     act('aDisable', () => confirm({ title: `Disable ${u.displayName}?`, body: 'The account is kept for history but cannot sign in.', impact: ['Active sessions end on the next request', `${db.assignments.filter(a => a.userId === u.id && assignmentUsable(a).ok).length} usable assignments stop authorizing`, 'Reactivation needs a review and fresh validity'], reason: true, confirm: 'Disable',
       onConfirm: (reason) => { const before = u.status; if (commit({ what: 'disable', event: 'User disabled', reason, removes: true, mutate: x => { x.status = 'Inactive'; x.inactiveReason = 'Disabled by administrator: ' + reason; x.sessionsRevokedAt = Date.now(); }, changes: () => [['Status', before, 'Inactive'], ['Sessions', '', 'Revoked']] })) reload('User disabled'); } }));
     act('aEnable', reactivate);
+    act('aDelete', removeUser);
+  }
+
+  /* ADM-05, USR-08: an account is kept for history once it has been used. Only an account that never signed in, has no
+   * assignments and never acted (no audit events as actor, no requests, no custodian or association links) can be deleted. */
+  function deleteBlockers(x) {
+    const out = [];
+    if (x.lastLogin) out.push('It has signed in (last sign-in ' + UI.fmtWhen(x.lastLogin) + ')');
+    const asg = db.assignments.filter(a => a.userId === x.id);
+    if (asg.length) out.push(`It has ${asg.length} access assignment${asg.length === 1 ? '' : 's'} (active or historical)`);
+    const acted = db.audit.filter(e => e.actor === x.displayName || e.actor === x.login).length;
+    if (acted) out.push(`It appears as the actor in ${acted} audit event${acted === 1 ? '' : 's'}`);
+    if ((db.pendingChanges || []).some(c => c.requestedById === x.id)) out.push('It requested an approval change');
+    if ((db.warehouses || []).some(w => w.custodianUserId === x.id)) out.push('It is a warehouse custodian');
+    if ((db.associations || []).some(r => r.userId !== x.id && (r.with || []).includes(x.id))) out.push('Another user is associated with it');
+    return out;
+  }
+  function removeUser() {
+    refresh();
+    const why = deleteBlockers(u);
+    if (why.length) {
+      const can2 = u.status !== 'Inactive';
+      confirm({ title: 'Cannot delete this user', tone: 'warn', icon: 'triangle-alert', body: `${esc(u.displayName)} (${esc(u.login)}) is kept for history and attribution (ADM-05, USR-08).`,
+        impact: why.map(esc).concat([can2 ? 'Disable the account to stop sign-in, or block it with a reason' : 'The account is already disabled']),
+        confirm: can2 ? 'Disable instead' : 'OK', cancel: 'Close', onConfirm: () => { if (can2) { const b = $('#aDisable'); if (b) b.click(); } } });
+      return;
+    }
+    confirm({ title: `Delete ${u.login}?`, icon: 'trash-2', body: `${esc(u.displayName)} never signed in and has no access history, so the account can be removed.`,
+      impact: ['The account is removed for good', u.empId ? 'The HR employee becomes free for a new user' : null, 'The audit log keeps the deletion'].filter(Boolean), reason: true, confirm: 'Delete user',
+      onConfirm: (reason) => {
+        if (!UI.guard(OPT, 'admin', 'deleting a user')) return;
+        refresh(); if (deleteBlockers(u).length) { toast('This user can no longer be deleted.', 'err'); return; }
+        if (UI.simulatedFailure()) { UI.failure('The user was not deleted.', removeUser); return; }
+        db.users.splice(db.users.indexOf(u), 1);
+        db.associations = (db.associations || []).filter(r => r.userId !== u.id);
+        db.resetTokens = (db.resetTokens || []).filter(t => t.userId !== u.id);
+        save();
+        audit('User deleted (never used)', 'User', { id: u.id, label: u.login }, [['Login', u.login, ''], ['User type', u.type, ''], ['Status', u.status, 'Deleted']], { reason });
+        formDirty = false; toast(`User ${u.login} deleted`); setTimeout(() => location.replace('users.html'), 700);
+      } });
   }
 
   /* Admin reset (USR-21, LOG-02): single-use token, forced change at next sign-in, sessions revoked, never shows a password. */
@@ -267,7 +308,7 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
   function profile() {
     const tb = body();
     const ro = !canEdit; const emp = empOf();
-    const LANGS = db.languages.map(n => ({ name: n, status: 'Active' }));
+    const LANGS = UI.catalog('languages').concat((u.languages || []).filter(n => !UI.catalog('languages').some(x => x.name === n)).map(n => ({ name: n, status: 'Not in catalogue' })));
     const svcItems = SERVICES.concat((u.services || []).filter(n => !SERVICES.some(s => s.name === n)).map(n => ({ name: n, status: 'Not in catalogue' })));
     const hrDown = emp && emp.hrAvailable === false;
     const sigView = canAdmin;
@@ -279,7 +320,7 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
           : u.type === 'Employee' ? `<div class="callout err">${icon('circle-alert')}<span>This employee account has no HR link. Link an employee or change the user type.</span></div>`
           : `<div class="form-grid">${field({ id: 'pEdu', label: 'Education', type: 'textarea', value: u.education, max: 2000, disabled: ro, hint: 'Up to 2000 characters.' })}${field({ id: 'pDet', label: 'Details', type: 'textarea', value: u.details, max: 4000, disabled: ro, hint: 'Up to 4000 characters.' })}</div>`}</div>
         <div class="psec"><div class="psec-h">Classification and profile</div><div class="form-grid c2">
-          ${field({ id: 'pClass', label: 'Classification', type: 'select', value: u.classification, options: db.classifications.map(c => [c, c]), disabled: ro, hint: 'Grants no permission.' })}
+          ${field({ id: 'pClass', label: 'Classification', type: 'select', value: u.classification, options: UI.catalog('classifications').filter(c => c.status === 'Active' || c.name === u.classification).map(c => [c.name, c.name + (c.status !== 'Active' ? ' (inactive)' : '')]), disabled: ro, hint: 'Grants no permission.' })}
           <div class="field"><label>Professional profile</label><div class="row wrap" style="margin-top:8px"><label class="check"><input type="checkbox" id="pDoc" ${u.isDoctor ? 'checked' : ''} ${ro ? 'disabled' : ''}> Doctor</label><label class="check"><input type="checkbox" id="pNurse" ${u.isNurse ? 'checked' : ''} ${ro ? 'disabled' : ''}> Nurse</label><label class="check"><input type="checkbox" id="pTech" ${u.isTech ? 'checked' : ''} ${ro ? 'disabled' : ''}> Technician</label></div></div></div>
           <div id="docFlags" style="margin-top:8px">
             <div class="sw-row"><div class="grow"><b>Admitting doctor</b><div class="small muted">Doctors only. Admission still checks roles and privileges.</div></div><label class="switch"><input type="checkbox" id="pAdm" ${u.admitting ? 'checked' : ''} ${ro ? 'disabled' : ''} aria-label="Admitting doctor"><span></span></label></div>
@@ -431,6 +472,8 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
       } });
   }
 
+  /* After any access change: header (primary context), tab count and the list. */
+  function afterAccess() { header(); const c = $('#accCount'); if (c) c.textContent = db.assignments.filter(a => a.userId === u.id).length; access(); }
   function access() {
     const tb = body();
     const rows = db.assignments.filter(a => a.userId === u.id);
@@ -438,12 +481,13 @@ else if (page({ active: 'users.html', opt: OPT, title: u.displayName, crumbs: [[
       ${rows.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th></th><th>Company and branch</th><th>Department and clinic</th><th>Warehouse</th><th>Role</th><th>Valid</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(a => { const s = assignmentUsable(a); return `<tr>
         <td>${a.isDefault ? `<span title="Default context" style="color:#F59E0B">${icon('star')}</span>` : ''}</td><td><b>${esc(L.company(a.companyId).code)}</b> · ${esc(L.bName(a.branchId))}</td><td>${esc(L.dName(a.deptId))}${a.clinicId ? `<br><span class="small muted">${esc(L.clName(a.clinicId))}</span>` : ''}</td><td>${a.warehouseId ? esc(L.wName(a.warehouseId)) : '<span class="muted">None</span>'}</td>
         <td><b>${esc(L.rName(a.roleId))}</b></td><td class="small">${fmtDate(a.from)} to ${a.to ? fmtDate(a.to) : 'open'}</td><td>${a.status !== 'Active' ? badge('Revoked') : s.ok ? badge('Active') : a.from > today() ? badge('Future', s.why) : badge('Inactive', s.why)}</td>
-        <td class="actions"><span class="row-acts"><button class="btn sm ghost" data-eff="${a.id}" title="Effective permissions" aria-label="Effective permissions">${icon('eye')}</button>${canMap && a.status === 'Active' ? `<button class="btn sm ghost" data-ed="${a.id}" title="Edit" aria-label="Edit assignment">${icon('pencil')}</button><button class="btn sm ghost danger" data-rv="${a.id}" title="Revoke" aria-label="Revoke assignment">${icon('ban')}</button>` : ''}</span></td></tr>`; }).join('')}</tbody></table></div>`
+        <td class="actions"><span class="row-acts"><button class="btn sm ghost" data-eff="${a.id}" title="Effective permissions" aria-label="Effective permissions">${icon('eye')}</button>${canMap && a.status === 'Active' ? `<button class="btn sm ghost" data-ed="${a.id}" title="Edit" aria-label="Edit assignment">${icon('pencil')}</button><button class="btn sm ghost danger" data-rv="${a.id}" title="Revoke" aria-label="Revoke assignment">${icon('ban')}</button>` : ''}${Mapping.canRemove(a) && (a.status === 'Active' || Mapping.neverStarted(a)) ? `<button class="btn sm ghost danger" data-del="${a.id}" title="Delete" aria-label="Delete assignment">${icon('trash-2')}</button>` : ''}</span></td></tr>`; }).join('')}</tbody></table></div>`
       : `<div class="empty">${icon('key-round')}<b>No access yet</b><span>The user cannot open any module until an assignment is added.</span>${canMap ? `<div style="margin-top:12px"><button class="btn primary" id="addA2">${icon('plus')} Add assignment</button></div>` : ''}</div>`}</div>`;
-    [$('#addA'), $('#addA2')].forEach(add => { if (add) add.addEventListener('click', () => Mapping.assignmentDrawer(null, u.id, access)); });
+    [$('#addA'), $('#addA2')].forEach(add => { if (add) add.addEventListener('click', () => Mapping.assignmentDrawer(null, u.id, afterAccess)); });
     $$('[data-eff]', tb).forEach(b => b.addEventListener('click', () => Mapping.effective(u.id, db.assignments.find(a => a.id === b.dataset.eff))));
-    $$('[data-ed]', tb).forEach(b => b.addEventListener('click', () => Mapping.assignmentDrawer(db.assignments.find(a => a.id === b.dataset.ed), u.id, access)));
-    $$('[data-rv]', tb).forEach(b => b.addEventListener('click', () => Mapping.revoke(db.assignments.find(a => a.id === b.dataset.rv), access)));
+    $$('[data-ed]', tb).forEach(b => b.addEventListener('click', () => Mapping.assignmentDrawer(db.assignments.find(a => a.id === b.dataset.ed), u.id, afterAccess)));
+    $$('[data-rv]', tb).forEach(b => b.addEventListener('click', () => Mapping.revoke(db.assignments.find(a => a.id === b.dataset.rv), afterAccess)));
+    $$('[data-del]', tb).forEach(b => b.addEventListener('click', () => Mapping.remove(db.assignments.find(a => a.id === b.dataset.del), afterAccess)));
   }
   function assoc() {
     const rec = db.associations.find(a => a.userId === u.id) || { userId: u.id, with: [], defaultId: null };
