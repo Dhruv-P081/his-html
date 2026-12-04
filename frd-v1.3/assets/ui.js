@@ -90,7 +90,7 @@
 
   /* ---------- Branding: colours, corners, logo (Administration > App Settings) ---------- */
   const THEMES = {
-    navy: { name: 'Tibbi Navy', primary: '#16325C', light: '#24508F', hover: '#1E4378', rail: '#0E2141', rail2: '#13294F', railInk: '#A9BCD8', sel: '#EAF2FD' },
+    navy: { name: 'Tibbi Navy', primary: '#1A4071', light: '#14709C', hover: '#153560', rail: '#0B2240', rail2: '#10305A', railInk: '#A6C4DC', sel: '#E5F3F8' },
     teal: { name: 'Clinical Teal', primary: '#0F5E63', light: '#17828A', hover: '#0C4F53', rail: '#0A3B3F', rail2: '#0E4A4F', railInk: '#9FCFD2', sel: '#E3F4F4' },
     indigo: { name: 'Royal Indigo', primary: '#3730A3', light: '#4F46E5', hover: '#312E81', rail: '#1E1B4B', rail2: '#272465', railInk: '#B4B2E6', sel: '#EEF0FF' },
     emerald: { name: 'Care Green', primary: '#116149', light: '#16805F', hover: '#0D4F3B', rail: '#0B3B2D', rail2: '#0F4A39', railInk: '#A3D3C1', sel: '#E4F5EE' },
@@ -120,7 +120,8 @@
     });
   }
   /* Logo and product name shown in the sidebar, login and print headers. */
-  const brandLogo = () => ((db.appSettings || {}).theme || {}).logo || R('assets/brand/app_icon.png');
+  const brandLogo = () => ((db.appSettings || {}).theme || {}).logo || R('assets/brand/logo-mark.png');
+  const brandLogoFull = () => ((db.appSettings || {}).theme || {}).logo || R('assets/brand/logo-full.png');
   const brandName = () => ((db.appSettings || {}).theme || {}).name || 'Tibbi Orbit';
 
   /* ---------- Maintenance mode ---------- */
@@ -402,6 +403,7 @@
     const close = overlay(el, o.onClose);
     $$('[data-close]', el).forEach(b => b.addEventListener('click', close));
     o.onMount && o.onMount(el, close);
+    requestAnimationFrame(() => sectionTabs(el));
     return { el, close };
   }
   /* confirm({title, body, impact:[...], tone:'danger'|'primary', confirm, reason:true, onConfirm(reason)}) */
@@ -502,7 +504,7 @@
         ${groups.map(g => `<div class="sb-label">${esc(g.sub.name)}</div>${g.opts.map(x => `<a href="${R(x.page)}" class="sb-link ${isOn(x) ? 'on' : ''}">${icon(x.icon || 'circle')}<span>${esc(x.name)}</span></a>`).join('')}`).join('')}`;
     }).join('');
     const side = `<aside class="sb" aria-label="Navigation">
-        <a class="sb-brand" href="${R('home.html')}"><img src="${esc(brandLogo())}" alt=""><span><b>${esc(brandName())}</b><small>Hospital administration</small></span></a>
+        <a class="sb-brand" href="${R('home.html')}"><img src="${esc(brandLogo())}" alt=""><span><b>${esc(brandName())}</b><small>Hospital administration</small></span></a><button class="icon-btn sb-close" id="sbClose" type="button" aria-label="Close menu" title="Close menu">${icon('x')}</button>
         <button class="sb-ctx" id="ctxBtn" title="Switch context" aria-haspopup="dialog">
           <span class="sb-ctx-ico">${icon('building-2')}</span>
           <span class="sb-ctx-t"><b title="${esc(co.code)}">${esc(br.name || co.name)}</b><small>${esc(co.code || '')} · ${esc(L.dName(ctx.deptId))}${ctx.warehouseId ? ' · ' + esc(L.wName(ctx.warehouseId)) : ''}</small></span>
@@ -548,7 +550,18 @@
     $('#ctxBtn').addEventListener('click', openContextSwitcher);
     const flip = () => { prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark'; savePrefs(); document.documentElement.setAttribute('data-theme', prefs.theme); $('#themeBtn').innerHTML = icon(prefs.theme === 'dark' ? 'sun' : 'moon'); };
     $('#themeBtn').addEventListener('click', flip);
-    $('#menuToggle').addEventListener('click', () => document.body.classList.toggle('nav-open'));
+    /* Small screens: the sidebar opens over the page. It closes with its X button, a tap on the dimmed page, or Escape. */
+    const sbScrim = document.createElement('div'); sbScrim.className = 'sb-scrim'; document.body.appendChild(sbScrim);
+    const setNav = (open) => { document.body.classList.toggle('nav-open', open); $('#menuToggle').setAttribute('aria-expanded', open ? 'true' : 'false'); if (!open && document.activeElement && $('.sb') && $('.sb').contains(document.activeElement)) $('#menuToggle').focus(); };
+    $('#menuToggle').setAttribute('aria-expanded', 'false');
+    $('#menuToggle').addEventListener('click', () => setNav(!document.body.classList.contains('nav-open')));
+    $('#sbClose').addEventListener('click', () => setNav(false));
+    sbScrim.addEventListener('click', () => setNav(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && document.body.classList.contains('nav-open') && !document.querySelector('.drawer, .modal, .palette, .menu')) setNav(false); }, true);   // capture: runs before a menu or panel on top removes itself, so Escape closes only the top layer
+    /* Small screens: the breadcrumb is one swipeable line, opened at its end so the current page shows. */
+    const crumbBar = $('.top .crumbs');
+    const crumbFit = () => { if (!crumbBar) return; const over = crumbBar.scrollWidth > crumbBar.clientWidth + 1; crumbBar.classList.toggle('ovf', over); if (over) crumbBar.scrollLeft = document.documentElement.dir === 'rtl' ? -crumbBar.scrollWidth : crumbBar.scrollWidth; };
+    requestAnimationFrame(crumbFit); window.addEventListener('resize', crumbFit);
     $('#bellBtn').addEventListener('click', openNotifications);
     $('#meBtn').addEventListener('click', (e) => openUserMenu(e.currentTarget));
     $('#gsearch').addEventListener('click', openPalette);
@@ -630,6 +643,9 @@
       <button role="menuitem" data-a="pwd">${icon('key-round')} Change password</button><hr>
       <button role="menuitem" data-a="logout" class="danger">${icon('log-out')} Log out</button>`;
     document.body.appendChild(m);
+    // Open upwards when there is no room below the button (the profile button sits at the bottom of the sidebar).
+    const mh = m.offsetHeight;
+    if (r.bottom + 8 + mh > window.innerHeight - 8 && r.top - 8 - mh >= 8) { m.style.top = (r.top - 8 - mh + window.scrollY) + 'px'; m.classList.add('up'); }
     anchor.setAttribute('aria-expanded', 'true');
     const items = $$('button', m);
     const close = (focusBack) => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', off); if (focusBack) anchor.focus(); };
@@ -935,6 +951,12 @@
     const cls = o.full ? 'field full' : 'field';
     const dis = o.disabled ? 'disabled' : '';
     const ro = o.readonly ? 'readonly' : '';
+    /* A short fixed choice (2-4 options, always a value) shows as segmented buttons instead of a dropdown.
+     * The real <select> keeps its id and stays in the form, so every read, write and change listener works as before. */
+    if (o.type === 'select' && o.placeholder === false && o.seg !== false && o.options.length >= 2 && o.options.length <= 4 && o.options.every(op => String(op[1]).length <= 24)) {
+      const opts = o.options.map(op => `<option value="${esc(op[0])}" ${String(o.value) === String(op[0]) ? 'selected' : ''} ${op[2] ? 'disabled' : ''}>${esc(op[1])}</option>`).join('');
+      return `<div class="${cls}"><label id="${o.id}-lbl" for="${o.id}">${o.label}${req}</label><div class="seg seg-field" role="radiogroup" aria-labelledby="${o.id}-lbl" data-seg-for="${o.id}"></div><select class="input seg-src" id="${o.id}" tabindex="-1" aria-hidden="true" ${dis}>${opts}</select>${hint}${err}</div>`;
+    }
     if (o.type === 'select') return `<div class="${cls}"><label for="${o.id}">${o.label}${req}</label><select class="input" id="${o.id}" ${dis}>${o.placeholder !== false ? `<option value="">${esc(o.placeholder || 'Select')}</option>` : ''}${o.options.map(op => `<option value="${esc(op[0])}" ${String(o.value) === String(op[0]) ? 'selected' : ''} ${op[2] ? 'disabled' : ''}>${esc(op[1])}</option>`).join('')}</select>${hint}${err}</div>`;
     if (o.type === 'textarea') return `<div class="${cls}"><label for="${o.id}">${o.label}${req}</label><textarea class="input" id="${o.id}" maxlength="${o.max || 500}" ${dis} ${ro}>${esc(o.value || '')}</textarea>${hint}${err}</div>`;
     return `<div class="${cls}"><label for="${o.id}">${o.label}${req}</label><input class="input" id="${o.id}" type="${o.type || 'text'}" value="${esc(o.value == null ? '' : o.value)}" ${o.max ? `maxlength="${o.max}"` : ''} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''} ${dis} ${ro} ${o.attrs || ''}>${hint}${err}</div>`;
@@ -946,7 +968,113 @@
     const sum = $('.err-summary', root);
     const list = Object.values(errs);
     if (sum) { sum.classList.toggle('hidden', !list.length); sum.innerHTML = list.length ? `Please fix ${list.length} field${list.length > 1 ? 's' : ''}:<ul>${list.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''; }
+    const tabsOf = root && (root.__secTabs || (root.closest && root.closest('.drawer') && root.closest('.drawer').__secTabs));
+    if (tabsOf) tabsOf.errors(Object.keys(errs));
     return !list.length;
+  }
+
+  /* ---------- Segmented choice fields (see field()) ---------- */
+  function segDraw(sel) {
+    const host = sel.parentElement && sel.parentElement.querySelector(`[data-seg-for="${sel.id}"]`);
+    if (!host) return;
+    host.innerHTML = Array.from(sel.options).map(op => `<button type="button" role="radio" data-v="${esc(op.value)}" aria-checked="${op.selected}" class="${op.selected ? 'on' : ''}" ${sel.disabled || op.disabled ? 'disabled' : ''}>${esc(op.textContent)}</button>`).join('');
+    host.classList.toggle('dis', sel.disabled);
+    host.classList.toggle('bad', sel.classList.contains('bad'));
+  }
+  const VALUE_DESC = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  function segWire(sel) {
+    if (sel.__seg) return; sel.__seg = true;
+    /* Code that sets .value directly still updates the buttons. */
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return VALUE_DESC.get.call(this); }, set(v) { VALUE_DESC.set.call(this, v); segDraw(this); } });
+    new MutationObserver(() => segDraw(sel)).observe(sel, { attributes: true, attributeFilter: ['disabled', 'class'], childList: true, subtree: true });
+    sel.addEventListener('change', () => segDraw(sel));
+    segDraw(sel);
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.seg-field button[data-v]');
+    if (!b || b.disabled) return;
+    const sel = document.getElementById(b.parentElement.dataset.segFor);
+    if (!sel || sel.disabled || sel.value === b.dataset.v) return;
+    sel.value = b.dataset.v;
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  document.addEventListener('keydown', (e) => {
+    const b = e.target.closest && e.target.closest('.seg-field button[data-v]');
+    if (!b || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    const all = Array.from(b.parentElement.querySelectorAll('button:not([disabled])')); let i = all.indexOf(b);
+    let d = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+    if (document.documentElement.dir === 'rtl' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) d = -d;
+    i = (i + d + all.length) % all.length; e.preventDefault(); all[i].click(); const n = b.parentElement.querySelector(`[data-v="${CSS.escape(all[i].dataset.v)}"]`); n && n.focus();
+  });
+  function segScan(root) { (root.querySelectorAll ? Array.from(root.querySelectorAll('select.seg-src')) : []).forEach(segWire); }
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches('select.seg-src')) segWire(n); else segScan(n); } }))).observe(document.documentElement, { childList: true, subtree: true });
+
+  /* ---------- Section tabs for long drawer forms ----------
+   * A form with section headings (.section-t) that does not fit the drawer is split into tabs, one per section,
+   * so the user switches sections instead of scrolling. Nothing is removed: hidden sections stay in the form and
+   * are saved as before. A tab shows a dot while one of its required fields is empty, and validation errors open
+   * the first tab that has one. */
+  function sectionTabs(dr) {
+    const body = $('.drawer-body', dr); if (!body) return;
+    const grid = Array.from(body.querySelectorAll('.form-grid')).find(g => Array.from(g.children).filter(c => c.classList.contains('section-t')).length >= 3);
+    if (!grid || body.scrollHeight < body.clientHeight + 80) return;
+    const kids = () => Array.from(grid.children);
+    const heads = () => kids().filter(c => c.classList.contains('section-t'));
+    function secIndex() { let i = -1; kids().forEach(c => { if (c.classList.contains('section-t')) i++; c.dataset.sec = i; }); }
+    /* Pack neighbouring sections into one tab while they fit the drawer, so a tab is never a near-empty page. */
+    secIndex();
+    const top = (n) => n.getBoundingClientRect().top;
+    const hs0 = heads();
+    const bottomOf = (i) => Math.max(...kids().filter(c => +c.dataset.sec === i).map(c => c.getBoundingClientRect().bottom));
+    const pre = kids().filter(c => +c.dataset.sec < 0);
+    const budget = body.clientHeight - 64 - (pre.length ? Math.max(...pre.map(c => c.getBoundingClientRect().bottom)) - top(grid) : 0);
+    const pageOf = []; let page = 0, used = 0;
+    hs0.forEach((h, i) => { const hgt = bottomOf(i) - top(h) + 14; if (used && used + hgt > budget) { page++; used = 0; } pageOf[i] = page; used += hgt; });
+    const pages = page + 1;
+    if (pages < 2) return;
+    let cur = 0;
+    const bar = document.createElement('div');
+    bar.className = 'sec-tabs'; bar.setAttribute('role', 'tablist');
+    grid.parentNode.insertBefore(bar, grid);
+    grid.classList.add('sec-tabbed');
+    const pg = (c) => { const s = +c.dataset.sec; return s < 0 ? -1 : pageOf[s] != null ? pageOf[s] : pages - 1; };
+    function tag() {
+      secIndex();
+      kids().forEach(c => { const p = pg(c); c.classList.toggle('sec-off', p >= 0 && p !== cur); });
+      /* A heading is shown when its tab holds more than one section. */
+      const multi = heads().filter(h => pg(h) === cur).length > 1;
+      grid.classList.toggle('sec-multi', multi);
+    }
+    const emptyReq = (p) => kids().filter(c => pg(c) === p).some(c => Array.from(c.querySelectorAll('.field')).concat(c.classList.contains('field') ? [c] : []).some(f => {
+      if (!Array.from(f.querySelectorAll(':scope > label .req')).some(r => r.textContent.trim() && !r.classList.contains('hidden'))) return false;
+      const inp = f.querySelector('input.input, select.input, textarea.input');
+      return inp && !inp.disabled && !inp.readOnly && !String(inp.value || '').trim();
+    }));
+    let errPages = [];
+    function draw() {
+      if (cur >= pages) cur = 0;
+      tag();
+      const hs = heads();
+      const label = (p) => { const n = hs.filter(h => pg(h) === p).map(h => h.textContent.trim()); return n.length > 2 ? n[0] + ' +' + (n.length - 1) : n.join(' · '); };
+      const full = (p) => hs.filter(h => pg(h) === p).map(h => h.textContent.trim()).join(', ');
+      bar.innerHTML = Array.from({ length: pages }, (_, p) => `<button type="button" role="tab" data-t="${p}" aria-selected="${p === cur}" title="${esc(full(p))}" class="${p === cur ? 'on' : ''}${errPages.includes(p) ? ' err' : ''}"><span class="n">${p + 1}</span><span>${esc(label(p))}</span>${emptyReq(p) ? '<i class="dot" title="Required fields to fill"></i>' : ''}</button>`).join('');
+    }
+    function go(p) { cur = p; draw(); body.scrollTop = 0; }
+    bar.addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) go(+b.dataset.t); });
+    grid.addEventListener('input', debounce(draw, 120)); grid.addEventListener('change', debounce(draw, 60));
+    new MutationObserver(ms => { if (ms.some(m => Array.from(m.addedNodes).some(n => n.nodeType === 1 && n.parentNode === grid))) tag(); }).observe(grid, { childList: true });
+    dr.__secTabs = {
+      errors(ids) {
+        errPages = [];
+        ids.forEach(id => { const n = dr.querySelector('#' + CSS.escape(id)) || dr.querySelector(`[data-err="${id}"]`); const c = n && kids().find(ch => ch.contains(n)); const p = c ? pg(c) : -1; if (p >= 0 && !errPages.includes(p)) errPages.push(p); });
+        errPages.sort((a, b) => a - b);
+        if (errPages.length && !errPages.includes(cur)) cur = errPages[0];
+        draw();
+      },
+      go
+    };
+    draw();
   }
   const CODE_RE = /^[A-Za-z0-9_-]{1,30}$/;
   const normCode = c => String(c || '').trim().toUpperCase();
@@ -1179,6 +1307,7 @@
       if (el.hasAttribute('title')) { el.setAttribute('data-tt', t); el.removeAttribute('title'); }
       if (!tip) { tip = document.createElement('div'); tip.className = 'tip-pop'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); }
       tip.textContent = t; cur = el;
+      tip.classList.toggle('in-layer', !!el.closest('.drawer, .modal, .palette, .menu'));   // buttons behind an open panel keep their tooltip hidden
       const r = el.getBoundingClientRect(), w = tip.offsetWidth;
       tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
       tip.style.top = (r.top - 34 < 8 ? r.bottom + 8 : r.top - 34) + 'px';
@@ -1190,7 +1319,7 @@
     ['focusout', 'scroll', 'click'].forEach(ev => document.addEventListener(ev, hide, true));
   })();
 
-  window.UI = { THEMES, themeColours, applyBrand, brandLogo, brandName, maintState, fmtLocal, ROOT, R, relPath, ageOf, moduleScreens, visibleModules, openPalette, db, save, resetDb, by, L, uid, today, nowStamp, esc, icon, $, $$, initials, param, fmtDate, badge, tupleText, ctxKey, contextsFor, permsFor, optionById, can, assignmentUsable, isActiveOn,
+  window.UI = { THEMES, themeColours, applyBrand, brandLogo, brandLogoFull, brandName, maintState, fmtLocal, ROOT, R, relPath, ageOf, moduleScreens, visibleModules, openPalette, db, save, resetDb, by, L, uid, today, nowStamp, esc, icon, $, $$, initials, param, fmtDate, badge, tupleText, ctxKey, contextsFor, permsFor, optionById, can, assignmentUsable, isActiveOn,
     session, setSession, clearSession, me, audit, toast, drawer, confirm, page, table, field, showErrors, CODE_RE, normCode, validUrl, EMAIL_RE, PHONE_RE,
     historyDrawer, catalog, statusToggle, lastUpdated, codeName, prefs, savePrefs, contextPicker, effectiveRule, passwordRules, pwField, bindEyes, hasAnyAdmin, ADMIN_OPTS, rolesLabel,
     guard, scopeFor, privilegedAdmins, keepsAdmin, LAST_ADMIN_MSG, staleCheck, stampNew, stampEdit, createdLine, failure, simulatedFailure, isDirty, clearDirty, confirmLeave,

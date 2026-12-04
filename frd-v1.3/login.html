@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
-<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/brand/favicon.png">
+<link rel="apple-touch-icon" href="assets/brand/favicon.png">
+<link rel="stylesheet" href="assets/styles.css?v=5d142808f4">
+<script src="assets/icons.js?v=5d142808f4"></script><script src="assets/data.js?v=5d142808f4"></script><script src="assets/data-core.js?v=5d142808f4"></script><script src="assets/data-settings.js?v=5d142808f4"></script><script src="assets/i18n-ar.js?v=5d142808f4"></script><script src="assets/i18n.js?v=5d142808f4"></script><script src="assets/ui.js?v=5d142808f4"></script>
 <style>
 /* Sign-in page: premium split layout. Left = brand showcase, right = clean form. */
 .auth { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); min-height: 100vh; }
@@ -20,22 +23,23 @@
 /* ---------- Left showcase ---------- */
 .auth-art { position: relative; overflow: hidden; padding: 44px 56px; color: #fff; display: flex; flex-direction: column;
   background:
-    radial-gradient(900px 520px at 85% 0%, rgba(84, 140, 230, .45), transparent 60%),
-    radial-gradient(700px 520px at 0% 100%, rgba(32, 178, 170, .28), transparent 60%),
-    linear-gradient(160deg, #0B1B36 0%, #10294F 55%, #0D2244 100%); }
+    radial-gradient(900px 520px at 85% 0%, rgba(31, 148, 176, .42), transparent 60%),
+    radial-gradient(700px 520px at 0% 100%, rgba(28, 150, 140, .30), transparent 60%),
+    linear-gradient(160deg, #0A1C36 0%, #112F57 55%, #0C2442 100%); }
 .auth-art::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.08) 1px, transparent 1px); background-size: 22px 22px; mask-image: linear-gradient(180deg, rgba(0,0,0,.9), transparent 85%); pointer-events: none; }
-.auth-art::after { content: ""; position: absolute; width: 520px; height: 520px; inset-inline-end: -140px; top: 22%; border-radius: 50%; background: radial-gradient(circle, rgba(120, 180, 255, .35), transparent 65%); filter: blur(20px); animation: glow 9s ease-in-out infinite alternate; pointer-events: none; }
+.auth-art::after { content: ""; position: absolute; width: 520px; height: 520px; inset-inline-end: -140px; top: 22%; border-radius: 50%; background: radial-gradient(circle, rgba(60, 170, 200, .32), transparent 65%); filter: blur(20px); animation: glow 9s ease-in-out infinite alternate; pointer-events: none; }
 @keyframes glow { from { transform: translate(0, 0) scale(1); opacity: .8; } to { transform: translate(-40px, 30px) scale(1.12); opacity: 1; } }
 .auth-art > * { position: relative; z-index: 1; }
-.la-brand { display: flex; align-items: center; gap: 12px; }
-.la-brand img { width: 46px; height: 46px; border-radius: 13px; background: #fff; padding: 4px; object-fit: contain; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.la-brand { display: flex; align-items: center; gap: 16px; }
+.la-brand img { height: 62px; width: auto; max-width: 240px; object-fit: contain; flex: none; }
+.la-brand > div { display: none; }
 .la-brand b { display: block; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
 .la-brand span { font-size: 12.5px; color: #A9C3E6; }
 .la-hero { margin-block: auto; padding-block: 36px; display: grid; gap: 34px; }
 .la-kicker { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); font-size: 12px; font-weight: 700; color: #D6E4F7; width: fit-content; }
 .la-kicker i { width: 7px; height: 7px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 0 4px rgba(74, 222, 128, .18); }
 .la-hero h1 { font-size: clamp(30px, 2.6vw, 44px); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; margin: 14px 0 12px; max-width: 560px; }
-.la-hero h1 em { font-style: normal; background: linear-gradient(90deg, #9CD6FF, #7EE0D2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.la-hero h1 em { font-style: normal; background: linear-gradient(90deg, #7FD3E8, #5CC9B5); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .la-hero p { color: #C6D7EE; font-size: 15.5px; line-height: 1.6; max-width: 520px; margin: 0; }
 
 /* Product preview: floating glass cards */
@@ -45,14 +49,14 @@
 .g-stat { inset-inline-start: 0; top: 0; width: 250px; animation: float 7s ease-in-out infinite; }
 .g-stat .v { font-size: 30px; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; }
 .g-stat .g-bars { display: flex; align-items: flex-end; gap: 6px; height: 46px; margin-top: 10px; }
-.g-stat .g-bars i { flex: 1; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, #9CD6FF, rgba(156,214,255,.25)); }
+.g-stat .g-bars i { flex: 1; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, #7FD3E8, rgba(127,211,232,.25)); }
 .g-perm { inset-inline-start: 150px; top: 132px; width: 390px; animation: float 8s ease-in-out -2s infinite; }
 .g-perm .row { display: flex; align-items: center; gap: 10px; }
-.g-perm .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(156,214,255,.18); color: #9CD6FF; flex: none; }
+.g-perm .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(127,211,232,.18); color: #7FD3E8; flex: none; }
 .g-perm .ic .ico { width: 17px; height: 17px; }
 .g-perm .pills { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
 .g-perm .pills > span { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid rgba(255,255,255,.22); color: #C6D7EE; }
-.g-perm .pills > span.on { background: rgba(156,214,255,.22); border-color: rgba(156,214,255,.45); color: #fff; }
+.g-perm .pills > span.on { background: rgba(127,211,232,.22); border-color: rgba(127,211,232,.45); color: #fff; }
 .g-perm .pills .ico { width: 12px; height: 12px; }
 .g-toast { inset-inline-end: 0; top: 18px; width: 250px; display: flex; gap: 12px; align-items: center; animation: float 6.5s ease-in-out -4s infinite; }
 .g-toast .ok { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(74, 222, 128, .2); color: #4ADE80; flex: none; }
@@ -61,15 +65,18 @@
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
 .la-trust { display: flex; gap: 10px; flex-wrap: wrap; }
 .la-trust > span { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); font-size: 12.5px; font-weight: 600; color: #D6E4F7; }
-.la-trust .ico { width: 15px; height: 15px; color: #9CD6FF; }
+.la-trust .ico { width: 15px; height: 15px; color: #7FD3E8; }
 @media (max-width: 1280px) { .la-stage { transform: scale(.88); transform-origin: top left; } [dir="rtl"] .la-stage { transform-origin: top right; } }
-@media (max-height: 820px) { .la-stage { display: none; } }
+/* Short windows (laptops): keep the cards, smaller, instead of hiding them. */
+@media (max-height: 820px) { .la-stage { zoom: .8; } }
+@media (max-height: 700px) { .la-stage { zoom: .65; } }
+@media (max-height: 560px) { .la-stage { display: none; } }
 
 /* ---------- Right form side ---------- */
 .auth-form { position: relative; background: var(--card); display: flex; flex-direction: column; align-items: stretch; justify-content: center; padding: 40px clamp(24px, 6vw, 96px); }
 .auth-top { position: absolute; top: 24px; inset-inline: clamp(24px, 4vw, 48px); display: flex; align-items: center; gap: 10px; }
 .auth-top .m-brand { display: none; align-items: center; gap: 10px; font-weight: 800; }
-.auth-top .m-brand img { width: 32px; height: 32px; border-radius: 9px; background: var(--primary); padding: 3px; }
+.auth-top .m-brand img { width: 34px; height: 34px; border-radius: 9px; background: #fff; border: 1px solid var(--line); padding: 3px; object-fit: contain; }
 @media (max-width: 1100px) { .auth-top .m-brand { display: flex; } }
 .auth-top .grow { flex: 1; }
 .auth-lang { position: static !important; }
@@ -150,12 +157,88 @@
 .auth-lang .lang-btn:hover { color: var(--ink); border-color: var(--line-strong); }
 .la-stage { margin-top: 4px; }
 .glass { transition: transform .3s; }
+
+/* Wider sign-in column (600px, chosen by the client). */
+.auth-card { width: min(600px, 100%); }
+/* Slimmer fields and button so the wider column does not look heavy. */
+.auth-card .input { height: 42px; border-radius: 10px; font-size: 14px; }
+.auth-card .fx > .lead { width: 17px; height: 17px; }
+.auth-card .fx .input { padding-inline-start: 42px; }
+.auth-card .input-wrap .in-btn { top: 5px; }
+.auth-card .btn.primary { height: 44px; border-radius: 10px; font-size: 14.5px; }
+.auth-card .field label { font-size: 13px; }
+
+/* Quick sign-in for the 600px column: the super admin as a featured row, the six role accounts as
+ * three-across tiles (avatar beside role and login), account states on one line. Same accounts,
+ * buttons and text as before. */
+.la-demo { padding: 14px 16px; border-radius: 18px; background: var(--card); box-shadow: 0 1px 2px rgba(15,27,45,.04); }
+.la-demo-h { margin-bottom: 4px; }
+.la-demo-h + div { line-height: 1.5; }
+.la-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.la-roles .rl:not(.rl-wide) { gap: 10px; padding: 9px 10px; background: var(--raised); border-color: transparent; }
+.la-roles .rl:not(.rl-wide):hover { background: var(--card); border-color: var(--primary-light); }
+.la-roles .rl:not(.rl-wide) .avatar { width: 32px; height: 32px; font-size: 11.5px; }
+.la-roles .rl b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.la-roles .rl small { margin-top: 1px; }
+.la-roles .rl.rl-wide { padding: 10px 14px; gap: 12px; background: linear-gradient(135deg, var(--sel) 0%, var(--card) 100%); }
+.la-roles .rl.rl-wide .avatar { width: 34px; height: 34px; font-size: 12px; }
+.la-roles .rl.rl-wide b { font-size: 13.5px; }
+.la-roles .rl.rl-wide::after { content: ""; margin-inline-start: auto; width: 8px; height: 8px; border-top: 2px solid var(--primary-light); border-inline-end: 2px solid var(--primary-light); transform: rotate(45deg); flex: none; }
+[dir="rtl"] .la-roles .rl.rl-wide::after { transform: rotate(-45deg); }
+.la-demo .la-lbl { float: inline-start; margin: 14px 12px 0 2px; line-height: 28px; }
+.la-demo .la-btns { margin-top: 12px; }
+.la-demo .la-btns .btn { border-radius: 999px; }
+.la-demo-foot { clear: both; margin-top: 12px; padding-top: 10px; }
+/* Legibility: the login line under each account and the group labels use the darker secondary text colour. */
+.la-roles .rl small { color: var(--sub); font-size: 11.5px; }
+.la-demo .la-lbl { color: var(--sub); font-size: 11px; }
+.la-roles .rl.rl-wide b { white-space: normal; }
+
+/* When the column is narrower (smaller laptops), tiles stack the avatar above the text so no name is cut. */
+.la-demo { container-type: inline-size; }
+@container (max-width: 560px) {
+  .la-roles .rl:not(.rl-wide) { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 6px 7px; text-align: center; }
+  .la-roles .rl:not(.rl-wide) .avatar { width: 28px; height: 28px; font-size: 11px; }
+  .la-roles .rl:not(.rl-wide) > span:last-child { width: 100%; }
+  .la-roles .rl:not(.rl-wide) b { font-size: 12.5px; }
+}
+@container (max-width: 400px) {
+  .la-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 470px) {
+  .la-demo .la-lbl { float: none; margin: 12px 2px 6px; line-height: normal; }
+  .la-demo .la-btns { margin-top: 0; }
+}
+
+/* Phones and tablets: the brand bar and footer sit in the page flow (the later desktop rules above
+ * re-set them to absolute, which let a long form slide under the brand bar). */
+@media (max-width: 1100px) {
+  .auth-form { justify-content: flex-start; padding-top: 24px; }
+  .auth-top { position: static; margin-bottom: 36px; }
+  .auth-foot { position: static; margin-top: 28px; }
+}
+@media (max-width: 480px) {
+  .auth-form { padding-inline: 18px; }
+  .auth-top { margin-bottom: 24px; }
+  .la-demo { padding: 12px; }
+}
+
+/* MFA code as six digit boxes. The real #otp input stays on top (transparent), so typing, paste and
+ * one-time-code autofill work exactly as before. */
+.otp-box { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; direction: ltr; }
+.otp-box .cell { height: 50px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); font-size: 22px; font-weight: 800; color: var(--ink); font-family: var(--mono, ui-monospace, monospace); transition: border-color .12s, box-shadow .12s; }
+.otp-box .cell.cur { border-color: var(--primary-light); box-shadow: 0 0 0 3px var(--focus); }
+.otp-box .cell.cur::after { content: ""; width: 2px; height: 24px; background: var(--primary-light); animation: otp-blink 1s steps(1) infinite; }
+.otp-box .cell.cur:not(:empty)::after { display: none; }
+.otp-box.bad .cell { border-color: var(--error); }
+.otp-box input.la-otp { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text; border: 0; }
+@keyframes otp-blink { 50% { opacity: 0; } }
 </style>
 </head>
 <body>
 <div class="auth">
   <section class="auth-art" aria-hidden="false">
-    <div class="la-brand"><img src="assets/brand/app_icon.png" alt=""><div><b id="bName">Tibbi Orbit</b><span>Hospital Information System</span></div></div>
+    <div class="la-brand"><img src="assets/brand/logo-full.png" alt="Tibbi Innovia"><div><b id="bName">Tibbi Orbit</b><span>Hospital Information System</span></div></div>
     <div class="la-hero">
       <div>
         <span class="la-kicker"><i></i>Staff portal</span>
@@ -168,7 +251,7 @@
   </section>
 
   <section class="auth-form">
-    <div class="auth-top"><span class="m-brand"><img src="assets/brand/app_icon.png" alt=""><span id="mName">Tibbi Orbit</span></span><span class="grow"></span><span class="auth-lang" id="authLang"></span></div>
+    <div class="auth-top"><span class="m-brand"><img src="assets/brand/logo-mark.png" alt=""><span id="mName">Tibbi Orbit</span></span><span class="grow"></span><span class="auth-lang" id="authLang"></span></div>
     <div class="auth-card" id="card"></div>
     <div class="auth-foot" id="authFoot"></div>
   </section>
@@ -179,7 +262,8 @@ document.getElementById('authLang').innerHTML = window.I18N ? I18N.switchHtml() 
 const { db, save, $, $$, icon, esc, audit, setSession, contextsFor, effectiveRule, passwordRules, pwField, bindEyes, L } = UI;
 db.resetTokens = db.resetTokens || [];
 /* Brand logo and name from Administration > App Settings. */
-document.querySelectorAll('.la-brand img, .m-brand img').forEach(i => { i.src = UI.brandLogo(); });
+document.querySelectorAll('.la-brand img').forEach(i => { i.src = UI.brandLogoFull(); });
+document.querySelectorAll('.m-brand img').forEach(i => { i.src = UI.brandLogo(); });
 $('#bName').textContent = UI.brandName(); $('#mName').textContent = UI.brandName();
 /* Product preview on the brand side (illustration only, no real data). */
 $('#stage').innerHTML = `
@@ -373,7 +457,7 @@ function viewMfa() {
   $('#card').innerHTML = panel(`${stepper('Verify')}
     <div class="la-ico info">${icon('smartphone')}</div>
     <h2>Verify it is you</h2><p class="sub">Enter the 6-digit code from your authenticator app.</p>
-    <div class="stack"><div class="field"><label for="otp">Verification code<span class="req">*</span></label><input class="input mono la-otp" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"></div>
+    <div class="stack"><div class="field"><label for="otp">Verification code<span class="req">*</span></label><div class="otp-box" id="otpBox">${'<span class="cell" aria-hidden="true"></span>'.repeat(6)}<input class="input mono la-otp" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"></div></div>
     <div class="callout err hidden" id="otpErr" role="alert">${icon('circle-alert')}<span>The code is not correct or has expired.</span></div>
     <button class="btn primary" id="vf" disabled>Verify</button>
     <button class="btn ghost" id="mfaBack">${icon('arrow-left')} Back to sign in</button>
@@ -382,6 +466,13 @@ function viewMfa() {
   o.addEventListener('input', () => { o.value = o.value.replace(/\D/g, ''); b.disabled = o.value.length !== 6; });
   o.addEventListener('keydown', e => { if (e.key === 'Enter' && !b.disabled) b.click(); });
   $('#mfaBack').addEventListener('click', () => { pending = null; viewLogin(); });
+  /* Six digit boxes mirror the real input (see .otp-box). */
+  const cells = $$('#otpBox .cell');
+  const paint = () => { const v = o.value, f = document.activeElement === o; cells.forEach((c, i) => { c.textContent = v[i] || ''; c.classList.toggle('cur', f && i === Math.min(v.length, 5)); }); $('#otpBox').classList.toggle('bad', !$('#otpErr').classList.contains('hidden') && !v); };
+  const vd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  Object.defineProperty(o, 'value', { configurable: true, get() { return vd.get.call(this); }, set(x) { vd.set.call(this, x); paint(); } });
+  ['input', 'focus', 'blur', 'keyup', 'click'].forEach(ev => o.addEventListener(ev, paint));
+  paint();
   b.addEventListener('click', () => {
     if (o.value === '000000') {
       mfaFails++;

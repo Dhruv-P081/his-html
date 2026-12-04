@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Choose where you work · Tibbi Orbit</title>
-<link rel="stylesheet" href="assets/styles.css?v=2f72ac55f0">
-<script src="assets/icons.js?v=2f72ac55f0"></script><script src="assets/data.js?v=2f72ac55f0"></script><script src="assets/data-core.js?v=2f72ac55f0"></script><script src="assets/data-settings.js?v=2f72ac55f0"></script><script src="assets/i18n-ar.js?v=2f72ac55f0"></script><script src="assets/i18n.js?v=2f72ac55f0"></script><script src="assets/ui.js?v=2f72ac55f0"></script>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/brand/favicon.png">
+<link rel="apple-touch-icon" href="assets/brand/favicon.png">
+<link rel="stylesheet" href="assets/styles.css?v=5d142808f4">
+<script src="assets/icons.js?v=5d142808f4"></script><script src="assets/data.js?v=5d142808f4"></script><script src="assets/data-core.js?v=5d142808f4"></script><script src="assets/data-settings.js?v=5d142808f4"></script><script src="assets/i18n-ar.js?v=5d142808f4"></script><script src="assets/i18n.js?v=5d142808f4"></script><script src="assets/ui.js?v=5d142808f4"></script>
 <style>
 /* Layout glue for the context picker. */
 .auth { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
@@ -23,7 +26,7 @@
 .cx-panel .callout .ico { width: 16px; height: 16px; flex: none; margin-top: 1px; }
 .cx-search { margin-bottom: 12px; }
 .cx-list { display: flex; flex-direction: column; gap: 8px; max-height: min(56vh, 520px); overflow-y: auto; padding: 3px; margin: -3px; }
-.cx-group { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin: 10px 2px 2px; display: flex; align-items: center; gap: 6px; }
+.cx-group { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); margin: 10px 2px 2px; display: flex; align-items: center; gap: 6px; }
 .cx-group:first-child { margin-top: 0; }
 .cx-group .ico { width: 13px; height: 13px; }
 .cx-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; color: var(--ink); text-align: start; cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; }
@@ -50,7 +53,7 @@
 <div class="auth">
   <section class="auth-art">
     <span class="ring" style="width:520px;height:520px;inset-inline-end:-160px;top:-160px"></span>
-    <div class="brand"><img src="assets/brand/app_icon.png" alt=""><div><b>Tibbi Orbit</b><span>Hospital Information System</span></div></div>
+    <div class="brand"><img src="assets/brand/logo-full.png" alt="Tibbi Innovia"><div><b>Tibbi Orbit</b><span>Hospital Information System</span></div></div>
     <div class="pitch"><h1>Choose where you work today.</h1><p>Your modules and permissions depend on the company, branch and department you select. You can switch later from the top bar.</p></div>
   </section>
   <section class="auth-form" style="position:relative">
@@ -60,7 +63,7 @@
 document.getElementById('authLang').innerHTML = window.I18N ? I18N.switchHtml() : '';
 const { $, $$, icon, esc, session, setSession, me, contextsFor, ctxKey, tupleText, audit, L } = UI;
 /* Brand logo and name from Administration > App Settings. */
-document.querySelectorAll('.auth-art .brand img').forEach(i => { i.src = UI.brandLogo(); });
+document.querySelectorAll('.auth-art .brand img').forEach(i => { i.src = UI.brandLogoFull(); });
 document.querySelectorAll('.auth-art .brand b').forEach(b => { b.textContent = UI.brandName(); });
 (function () {
   const s = session();

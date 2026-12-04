@@ -101,7 +101,7 @@
     const d = o.delta != null ? `<span class="delta ${String(o.delta).startsWith('-') ? (o.goodDown ? 'up' : 'down') : String(o.delta) === '0' ? 'flat' : (o.goodDown ? 'down' : 'up')}">${esc(o.delta)}</span>` : '';
     return `<div class="card kpi"${o.href ? ` onclick="location.href='${o.href}'" style="cursor:pointer"` : ''}><div class="k-label">${o.icon ? icon(o.icon) : ''}${esc(label)}</div><div class="k-value${kLen(value, o.unit) > 13 ? ' xl' : kLen(value, o.unit) > 9 ? ' l' : ''}">${value}${o.unit ? `<small>${esc(o.unit)}</small>` : ''}</div>${o.foot || d ? `<div class="k-foot">${d}${o.foot ? esc(o.foot) : ''}</div>` : ''}</div>`;
   }
-  const PALETTE = ['#2F6BC5', '#0E9F6E', '#E0670E', '#7C4DDB', '#D23F6A', '#0891B2', '#B98900'];
+  const PALETTE = ['#14709C', '#0E9F6E', '#E0670E', '#7C4DDB', '#D23F6A', '#1C767E', '#B98900'];
   /* lineChart({ labels: [...], series: [{ name, color, values: [...] }], height, band: [lo, hi], min, max, unit }) */
   /* Charts are drawn at the card's real width (see fitCharts below), so labels keep their
    * normal size instead of shrinking with a fixed 820-unit viewBox. */
@@ -155,7 +155,7 @@
     const raw = Math.max.apply(null, o.values.concat([1])) * 1.05, mag = Math.pow(10, Math.floor(Math.log10(raw))), max = [1, 2, 2.5, 5, 10].map(f => f * mag).find(v => v >= raw) || raw, bw = (W - L - 10) / n, bstep = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L) / 46))));
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title || 'Bar chart')}">
       ${[0, 0.5, 1].map(f => `<line class="grid-l" x1="${L}" x2="${W - 10}" y1="${T + (H - T - B) * (1 - f)}" y2="${T + (H - T - B) * (1 - f)}"/><text class="axis-t" x="${L - 6}" y="${T + (H - T - B) * (1 - f) + 3}" text-anchor="end">${Math.round(max * f)}</text>`).join('')}
-      ${o.values.map((v, i) => { const h = (H - T - B) * v / max; return `<rect x="${L + i * bw + bw * 0.18}" y="${T + (H - T - B) - h}" width="${bw * 0.64}" height="${h}" rx="4" fill="${(o.colors && o.colors[i]) || o.color || '#2F6BC5'}"><title>${esc(o.labels[i])}: ${v}</title></rect>${i % bstep === 0 ? `<text class="axis-t" x="${L + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${esc(o.labels[i])}</text>` : ''}`; }).join('')}
+      ${o.values.map((v, i) => { const h = (H - T - B) * v / max; return `<rect x="${L + i * bw + bw * 0.18}" y="${T + (H - T - B) - h}" width="${bw * 0.64}" height="${h}" rx="4" fill="${(o.colors && o.colors[i]) || o.color || '#14709C'}"><title>${esc(o.labels[i])}: ${v}</title></rect>${i % bstep === 0 ? `<text class="axis-t" x="${L + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${esc(o.labels[i])}</text>` : ''}`; }).join('')}
     </svg>`;
   }
   /* barList([[label, value, tone?]], { max, fmt }) horizontal bars */
